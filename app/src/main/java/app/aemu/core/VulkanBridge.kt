@@ -2,6 +2,9 @@ package app.aemu.core
 
 import android.content.Context
 import java.io.File
+import java.io.InputStream
+import java.nio.file.Files
+import java.security.MessageDigest
 
 /**
  * Added for AEmulator Plus (2026-12-01): the Vulkan bridge (native/vkbridge) for 64-bit guests of Android 7.0+ on the 64-bit engine; since 2026-12-03 also for the
@@ -70,13 +73,66 @@ object VulkanBridge {
     private fun usable(d: Drv, img: GuestImage, root: File): Boolean =
         d.bits in bitsFor(img.api, File(root, "system/lib64").isDirectory, File(root, "system/lib").isDirectory)
 
+    private fun digest(s: InputStream): ByteArray {
+        val md = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(1 shl 16)
+        while (true) {
+            val n = s.read(buf)
+            if (n < 0) break
+            md.update(buf, 0, n)
+        }
+        return md.digest()
+    }
+
+    /**
+     * Added for NeoEmu (2026-12-10): is [f] exactly this driver of the APK - the same bytes, written as a plain file? The size
+     * alone used to answer this, and it answers wrongly twice: a firmware whose own `vulkan.default.so` has the same length as
+     * ours was taken for ours and deleted when the switch went off, and a symbolic link to the vendor's driver (see [install])
+     * has the length of its target. The APK's drivers are a few hundred KB, so reading both costs nothing next to a start.
+     */
+    private fun isOurs(ctx: Context, asset: String, f: File): Boolean = runCatching {
+        f.isFile && !Files.isSymbolicLink(f.toPath()) && f.length() == EngineAssets.size(ctx, asset) &&
+            EngineAssets.open(ctx, asset).use { digest(it) }.contentEquals(f.inputStream().use { digest(it) })
+    }.getOrDefault(false)
+
+    /**
+     * Added for NeoEmu (2026-12-10): puts [asset] at [dst] as a plain file.
+     *
+     * A link at [dst] is removed first and never written through. Vendors symlink the Vulkan HAL to their own driver
+     * (`vendor/lib64/hw/vulkan.default.so -> vulkan.mali.so`, the same in /system and the 32-bit directories); writing the link
+     * path opens the target, so the bridge used to truncate the firmware's real Mali driver and fill it with the bridge's bytes.
+     * Switching the bridge off then deleted the link and left that driver corrupted for good - the guest's own Vulkan (an app
+     * with the setting off, hwui on skiavk) failed to initialize from then on, with nothing in the log pointing at the bridge.
+     * (The app's other installers delete a link before writing for this reason: X86SoftwareGles.installMissing,
+     * TreeFixer.installAsset.)
+     *
+     * The file is written beside [dst] and renamed over it, so a start that is interrupted half way never leaves a half driver
+     * where a loader will find it.
+     */
+    private fun install(ctx: Context, asset: String, dst: File) {
+        dst.parentFile?.mkdirs()
+        val tmp = File(dst.parentFile, dst.name + ".aemu-new")
+        tmp.delete()
+        try {
+            EngineAssets.open(ctx, asset).use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+            tmp.setReadable(true, false); tmp.setExecutable(true, false)
+        } catch (t: Throwable) { tmp.delete(); throw t }
+        if (Files.isSymbolicLink(dst.toPath()) || dst.exists()) dst.delete()
+        if (tmp.renameTo(dst)) return
+        // (a rename cannot cross a file system, and the directory may refuse it: the direct write is the fallback)
+        try {
+            EngineAssets.open(ctx, asset).use { i -> dst.outputStream().use { o -> i.copyTo(o) } }
+            dst.setReadable(true, false); dst.setExecutable(true, false)
+        } finally { tmp.delete() }
+    }
+
     /** this guest could use the bridge: 64-bit engine, a tree with a side the bridge has a driver for (64-bit from Android 7.0, 32-bit from 8.0), and that driver in the APK */
     fun possible(ctx: Context, img: GuestImage, root: File): Boolean =
         img.engine == Engine.N64 && drivers(ctx, img.arch).any { usable(it, img, root) }
 
     /**
      * Installs the drivers into the tree (vendor/lib64/hw or vendor/lib/hw on 8.0+, else system/lib64/hw; the 32-bit one only on 8.0+, see [MIN_API_32]) and starts [VkHost] when
-     * [wanted] (the setting); removes our drivers again when it does not (the same file size: a firmware's own vulkan.default.so is left alone). Sets the properties the guest
+     * [wanted] (the setting); removes our drivers again when it does not (the same bytes: a firmware's own vulkan.default.so is left alone). Sets the properties the guest
      * needs in [overrides]. Returns true when the host is listening.
      */
     fun prepare(ctx: Context, img: GuestImage, wanted: Boolean, root: File, socket: File, overrides: MutableMap<String, String>, log: (String) -> Unit,
@@ -85,27 +141,24 @@ object VulkanBridge {
         if (all.isEmpty()) return false
         for (d in all) {
             val dst = hal(d, img, root)
-            val size = EngineAssets.size(ctx, d.asset)
             // a copy of ours in the other place (this one was installed to system/ before) must go, whichever way the switch is
             for (o in listOf(File(root, d.halSystem), File(root, d.halVendor))) {
-                if (o != dst && o.isFile && o.length() == size) o.delete()
+                if (o != dst && isOurs(ctx, d.asset, o)) o.delete()
             }
-            if (!wanted && dst.isFile && dst.length() == size) { dst.delete(); log("Vulkan bridge: switched off, ${d.bits}-bit driver removed") }
+            if (!wanted && isOurs(ctx, d.asset, dst)) { dst.delete(); log("Vulkan bridge: switched off, ${d.bits}-bit driver removed") }
         }
         if (!wanted) return false
         val use = if (img.engine == Engine.N64) all.filter { usable(it, img, root) } else emptyList()
         // (a driver of ours that this tree cannot use - the 32-bit one on Android 7.x - is not left behind either)
         for (d in all) if (d !in use) {
             val dst = hal(d, img, root)
-            if (dst.isFile && dst.length() == EngineAssets.size(ctx, d.asset)) dst.delete()
+            if (isOurs(ctx, d.asset, dst)) dst.delete()
         }
         if (use.isEmpty()) { log("Vulkan bridge: not for this guest (needs a 64-bit tree of Android $MIN_API+, or a 32-bit one of Android $MIN_API_32+, on the 64-bit engine)"); return false }
         val targets = use.map { it to hal(it, img, root) }
         val r = runCatching {
             for ((d, dst) in targets) {
-                dst.parentFile?.mkdirs()
-                EngineAssets.open(ctx, d.asset).use { i -> dst.outputStream().use { o -> i.copyTo(o) } }
-                dst.setReadable(true, false); dst.setExecutable(true, false)
+                if (isOurs(ctx, d.asset, dst)) { dst.setReadable(true, false); dst.setExecutable(true, false) } else install(ctx, d.asset, dst)
             }
             socket.parentFile?.mkdirs()
             // Added 2026-12-01: the guest is shown the Vulkan identity of the chip the VM reports (null: the chip has no Vulkan, or the Host chip: the phone's own)
@@ -119,7 +172,7 @@ object VulkanBridge {
             VkHost.start(socket.absolutePath)
         }.getOrElse { it.toString() }
         log("Vulkan bridge (${img.arch.id}, ${targets.joinToString { (d, dst) -> "${d.bits}-bit ${dst.relativeTo(root).path}" }}): $r, shows Vulkan ${guestVulkanVersion(img.api)}")
-        if (r != "ok") { for ((_, dst) in targets) dst.delete(); return false }       // (no driver is better than one with nothing behind it: the guest sees no Vulkan)
+        if (r != "ok") { for ((d, dst) in targets) if (isOurs(ctx, d.asset, dst)) dst.delete(); return false }       // (no driver is better than one with nothing behind it: the guest sees no Vulkan)
         overrides["ro.hardware.vulkan"] = "default"
         return true
     }
