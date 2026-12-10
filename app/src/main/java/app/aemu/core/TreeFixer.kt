@@ -2915,13 +2915,16 @@ class TreeFixer(
         // way, and the closure was never built for them — the service aborted with "Could not get passthrough
         // implementation for android.hardware.audio@2.0::IDevicesFactory/default" / "Could not register Audio Core
         // API" (exit 134), AudioFlinger waited for the factory for ever and the watchdog killed zygote (137).
-        // Either name is accepted; the .service name wins when a tree has both.
-        val serviceKey = listOf("vendor#bin#hw#android.hardware.audio.service", "vendor#bin#hw#android.hardware.audio@2.0-service")
-            .firstOrNull { kernel.ownLibDirs[it] != null } ?: return
-        val dirRel = kernel.ownLibDirs[serviceKey]?.substringBefore(':') ?: return
+        // (NeoEmu: the gate used to pick by the ownLibDirs key first (.service wins) and only then check the tree,
+        // so a firmware that names its service the old way on a kernel that lists only the new name — e.g. an A11
+        // firmware with android.hardware.audio@2.0-service on kernel 30 — made the gate return without building the
+        // closure. Pick by the binary actually present in the tree instead; .service still wins when both are there.
+        // The closure directory comes from ownLibDirs for either audio name: it is the same audio directory for both.)
+        val audioKeys = listOf("vendor#bin#hw#android.hardware.audio.service", "vendor#bin#hw#android.hardware.audio@2.0-service")
+        val serviceKey = audioKeys.firstOrNull { File(root, it.replace('#', '/')).isFile } ?: return
+        val dirRel = audioKeys.firstNotNullOfOrNull { kernel.ownLibDirs[it]?.substringBefore(':') } ?: return
         val dir = File(root, dirRel)
         val serviceBin = File(root, serviceKey.replace('#', '/'))
-        if (!serviceBin.isFile) return
         // (the directory is created by the engine layer on 12+; on 9/10 nothing puts files there yet, so make it)
         dir.mkdirs()
         if (!dir.isDirectory) return
