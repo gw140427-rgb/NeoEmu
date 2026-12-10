@@ -136,6 +136,16 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
             // draw nothing at 240; its phones are xxhdpi, so it gets the phone's own screen
             skin.startsWith("MIUI") && api >= 21 -> VmSettings(width = 1080, height = 1920, density = 480, hostResolution = true)
             else -> VmSettings(width = 540, height = 960, density = 240, hostResolution = true)
+        }.let {
+            // #185: TouchWiz and One UI are the skins that depend on the exact native resolution — the maintainer's
+            // own words — so a Trend Lite firmware (480×800 native) must not run at the host phone's screen: at the
+            // host's size the launcher breaks, and the size the user then picks by hand is only reached by luck.
+            // build.prop carries no width/height, only ro.sf.lcd_density, so the density-bucket size above — already
+            // the firmware-appropriate one, see the S6 note — becomes the real guest size, with the firmware's own
+            // density, instead of being replaced by the host's screen at boot (VmActivity follows the host whenever
+            // hostResolution is set). The exact native panel still needs a model→skin table or a manual pick, which
+            // already applies the firmware density (ResolutionPreset.apply).
+            if ((skin == "TouchWiz" || skin.startsWith("One UI")) && it.hostResolution) it.copy(hostResolution = false) else it
         }
 
         // kernel version of the firmware: read from the boot.img the importer stored (kernel banner -> /proc/version, uname -r)
