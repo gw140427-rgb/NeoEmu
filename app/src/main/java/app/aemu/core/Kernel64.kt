@@ -333,6 +333,12 @@ enum class Kernel64(
         // configuration is the one for that version, and with another one named there is no configuration at all
         // (every program in one namespace, the vendor's services without the VNDK libraries they were built with).
         propDefaults = mapOf("ro.vndk.version" to "27"),
+        // (NeoEmu: the audio service of 9 is still android.hardware.audio@2.0-service, not .service: its HIDL
+        // closure goes to vendor/lib64/aemu-audio, as the .service binary of 12+ does. Without this the closure
+        // was never built and the service aborted with "Could not get passthrough implementation ... / Could not
+        // register Audio Core API" (exit 134); AudioFlinger waited for the factory for ever and the watchdog
+        // killed zygote (137): Samsung S9 / Note 9 One UI 1, see TreeFixer.bringFirmwareHidlStackForAudio)
+        ownLibDirs = mapOf("vendor#bin#hw#android.hardware.audio@2.0-service" to "vendor/lib64/aemu-audio"),
         // The codec service of a phone is a 32-bit program and so are the software codecs in its VNDK: the firmware's
         // own one is the one built for them (the engine's is 8.1's, which does not link against the libraries of 9).
         firmwareOwn = listOf("vendor#bin#hw#android.hardware.media.omx@1.0-service", "vendor#etc#init#android.hardware.media.omx@1.0-service.rc",
@@ -368,7 +374,9 @@ enum class Kernel64(
         propDefaults = mapOf("ro.vndk.version" to "29"), ownVendorUnderGsi = true,
         // (a GSI of 10 has no health service, and system_server's BatteryService waits for one: the goldfish one of 11,
         // n64-29-gsi, with its HIDL libraries of its own)
-        ownLibDirs = mapOf("vendor#bin#hw#android.hardware.health@2.0-service.goldfish" to "vendor/lib64/aemu-health"),
+        // (NeoEmu: as on 9, the audio service of 10 is android.hardware.audio@2.0-service — Galaxy Note 20, One UI 2.5)
+        ownLibDirs = mapOf("vendor#bin#hw#android.hardware.health@2.0-service.goldfish" to "vendor/lib64/aemu-health",
+            "vendor#bin#hw#android.hardware.audio@2.0-service" to "vendor/lib64/aemu-audio"),
         // (the firmware's own 32-bit codec service and buffer mapper: as on 9)
         firmwareOwn = listOf("vendor#bin#hw#android.hardware.media.omx@1.0-service", "vendor#etc#init#android.hardware.media.omx@1.0-service.rc",
             "vendor#lib#libavservices_minijail_vendor.so", "vendor#lib#libmediacodecservice.so", "vendor#lib#libminijail_vendor.so",

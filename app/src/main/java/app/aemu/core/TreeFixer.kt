@@ -2910,9 +2910,21 @@ class TreeFixer(
      */
     private fun bringFirmwareHidlStackForAudio() {
         if (!kernel.treble || isPure32Tree(root)) return
-        val dirRel = kernel.ownLibDirs["vendor#bin#hw#android.hardware.audio.service"]?.substringBefore(':') ?: return
+        // The audio service binary is android.hardware.audio.service on 11+, but android.hardware.audio@2.0-service
+        // on 8/9/10: Samsung S9 / Note 9 (One UI 1, kernel 28) and Note 20 (One UI 2.5, kernel 29) name it the old
+        // way, and the closure was never built for them — the service aborted with "Could not get passthrough
+        // implementation for android.hardware.audio@2.0::IDevicesFactory/default" / "Could not register Audio Core
+        // API" (exit 134), AudioFlinger waited for the factory for ever and the watchdog killed zygote (137).
+        // Either name is accepted; the .service name wins when a tree has both.
+        val serviceKey = listOf("vendor#bin#hw#android.hardware.audio.service", "vendor#bin#hw#android.hardware.audio@2.0-service")
+            .firstOrNull { kernel.ownLibDirs[it] != null } ?: return
+        val dirRel = kernel.ownLibDirs[serviceKey]?.substringBefore(':') ?: return
         val dir = File(root, dirRel)
-        if (!dir.isDirectory || !File(root, "vendor/bin/hw/android.hardware.audio.service").isFile) return
+        val serviceBin = File(root, serviceKey.replace('#', '/'))
+        if (!serviceBin.isFile) return
+        // (the directory is created by the engine layer on 12+; on 9/10 nothing puts files there yet, so make it)
+        dir.mkdirs()
+        if (!dir.isDirectory) return
         val hasVndkPackage = File(root, "apex").listFiles().orEmpty().any {
             it.isDirectory && Regex("com\\.android\\.vndk\\.v\\d+").matches(it.name) && File(it, "lib64").isDirectory
         }
@@ -2998,7 +3010,7 @@ class TreeFixer(
         // libutils symbols the firmware's new ones no longer export ("cannot locate symbol thread_store_get referenced by
         // aemu-vndk/libbinder.so"). So everything they name that the firmware has comes from the firmware.
         if (hwb != null) {
-            File(root, "vendor/bin/hw/android.hardware.audio.service").takeIf { it.isFile }?.let { queue.add(it) }
+            serviceBin.takeIf { it.isFile }?.let { queue.add(it) }
             dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".so") && !isEngineStandIn(it) }.forEach { queue.add(it) }
             // the passthrough impls the service dlopen()s later (device and effects factories, the primary module) and the effect
             // libraries have their own needs, e.g. "library libaudioutils.so not found: needed by android.hardware.audio.effect@7.0-impl.so"
