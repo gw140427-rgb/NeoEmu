@@ -408,7 +408,14 @@ enum class Kernel64(
         // (a vendor's firmware of 11 has the VNDK of its own release only: as on 9)
         propDefaults = mapOf("ro.vndk.version" to "28", "ro.vendor.build.security_patch" to "2020-08-05"), ownVendorUnderGsi = true,
         // (the generic system image's health service is built against a newer libc++ than the engine's VNDK 27 copy)
-        ownLibDirs = mapOf("vendor#bin#hw#android.hardware.health@2.0-service.goldfish" to "vendor/lib64/aemu-health"),
+        // (NeoEmu: a vendor firmware's own android.hardware.audio.service (11, e.g. Samsung One UI 3.x) runs once the
+        // engine's @2.0-service host (from the n64-30 base layer, not -own) is set aside, but without this entry
+        // bringFirmwareHidlStackForAudio() never built its HIDL closure and GuestVm set no libpath for it — the same
+        // 134 abort → zygote 137 as on 28/29 and 33/34. Single dir as on 29 and 31: the engine's aemu-vndk libhidlbase
+        // is the VNDK 28 one and must not be in the path. The aemu-audio directory itself is made by
+        // bringFirmwareHidlStackForAudio(), no layer provides its files on 30.)
+        ownLibDirs = mapOf("vendor#bin#hw#android.hardware.health@2.0-service.goldfish" to "vendor/lib64/aemu-health",
+            "vendor#bin#hw#android.hardware.audio.service" to "vendor/lib64/aemu-audio"),
         // MIUI's display feature service reads the panel's name first and, with no such file, skips the rest of its
         // constructor (its sensor manager stays null and system_server dies on the first screen effect)
         sysFiles = mapOf("android_lcd/lcd_name" to "aemu\n"),
