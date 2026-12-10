@@ -408,14 +408,19 @@ enum class Kernel64(
         // (a vendor's firmware of 11 has the VNDK of its own release only: as on 9)
         propDefaults = mapOf("ro.vndk.version" to "28", "ro.vendor.build.security_patch" to "2020-08-05"), ownVendorUnderGsi = true,
         // (the generic system image's health service is built against a newer libc++ than the engine's VNDK 27 copy)
-        // (NeoEmu: a vendor firmware's own android.hardware.audio.service (11, e.g. Samsung One UI 3.x) runs once the
-        // engine's @2.0-service host (from the n64-30 base layer, not -own) is set aside, but without this entry
-        // bringFirmwareHidlStackForAudio() never built its HIDL closure and GuestVm set no libpath for it — the same
-        // 134 abort → zygote 137 as on 28/29 and 33/34. Single dir as on 29 and 31: the engine's aemu-vndk libhidlbase
-        // is the VNDK 28 one and must not be in the path. The aemu-audio directory itself is made by
-        // bringFirmwareHidlStackForAudio(), no layer provides its files on 30.)
+        // (NeoEmu: the trap's second half — GuestVm sets AEMU64_LIBPATH by exact ownLibDirs key, and kernel 30
+        // listed only .service, so a firmware naming its service @2.0-service got the closure built (round 4)
+        // but never saw it: its path stayed aemu-vndk. Add the old name too. Two directories, not one: the
+        // engine's @2.0-service host matches this key as well, and its interface library (audio@2.0.so) lives
+        // only in aemu-vndk on 30 — a single dir would take aemu-vndk off its path and the host would die on
+        // "dlopen android.hardware.audio@2.0.so: library not found" (exit 1, as the sensors host did). With
+        // aemu-vndk second the host still finds it, and the firmware's closure still wins because it is first
+        // — the same two-dir value as on 32+, and the order the closure builder already assumes. The .service
+        // entry stays single-dir as on 29 and 31 (round 3): the engine's aemu-vndk libhidlbase is the VNDK 28
+        // one and must not come first for a firmware's own .service.)
         ownLibDirs = mapOf("vendor#bin#hw#android.hardware.health@2.0-service.goldfish" to "vendor/lib64/aemu-health",
-            "vendor#bin#hw#android.hardware.audio.service" to "vendor/lib64/aemu-audio"),
+            "vendor#bin#hw#android.hardware.audio.service" to "vendor/lib64/aemu-audio",
+            "vendor#bin#hw#android.hardware.audio@2.0-service" to "vendor/lib64/aemu-audio:vendor/lib64/aemu-vndk"),
         // MIUI's display feature service reads the panel's name first and, with no such file, skips the rest of its
         // constructor (its sensor manager stays null and system_server dies on the first screen effect)
         sysFiles = mapOf("android_lcd/lcd_name" to "aemu\n"),
