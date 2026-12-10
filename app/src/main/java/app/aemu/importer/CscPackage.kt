@@ -27,7 +27,10 @@ internal object CscPackage {
     private const val MAX_NESTED = 160L shl 20
 
     private val CONTAINER_EXT = Regex("(?i).*\\.(rfs|img|zip|tar|md5|bin|ext4|gz|xz|bz2|tgz|7z)$")
-    private val CSC_WORD = Regex("(?i)(^|[^a-z])csc([^a-z]|$)")
+    // A CSC container is named CSC_* / HOME_CSC_* (or CSC.*): the CSC version code inside a PDA name
+    // (AP_G960NKSU1CSC2, BL_G960NKSU1CSC2, ...) also contains "CSC" and must not match, or the whole
+    // Odin AP/BL tar is swallowed as a CSC package and the import ends with no system partition.
+    private val CSC_WORD = Regex("(?i)^(home_)?csc(_|\\.)")
     private val SAFE_NAME = Regex("[A-Za-z0-9._+-]+")
     private val KNOWN = setOf("customer.xml", "others.xml", "sales_code.dat", "contents.db", "isnew_csc.txt", "feature.xml")
 

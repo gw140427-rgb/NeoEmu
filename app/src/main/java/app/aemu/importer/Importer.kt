@@ -1561,7 +1561,7 @@ class Importer(
                 base.lowercase().endsWith(".zip") && e.size > 0 && !SKIP_NESTED.matches(base) -> pendingZips.add(e)
                 base.matches(Regex("(?i).*\\.(tar|tar\\.md5|md5|tgz|tar\\.gz)")) 
                     // Odin: AP/PDA/CODE — система, BL/KERNEL/HOME — ядро с рамдиском; модем и CSC не нужны
-                    && !base.startsWith("MODEM") && !base.startsWith("CP_") && !base.contains("CSC") -> {
+                    && !base.startsWith("MODEM") && !base.startsWith("CP_") && !CscPackage.isCscContainer(base) -> {
                     val tarPart = PartitionChoice.tarGroup(base)
                     if (tarPart != null && PartitionChoice.mountOf(tarPart).startsWith("system/")) extraTars.add(base to e)
                     else importZipTar(zip, e, base, depth)
@@ -2355,7 +2355,7 @@ class Importer(
                         drain(entryStream)
                     }
                     base.matches(Regex("(?i).*\\.(zip|rar|7z|tar|tar\\.md5|md5|tgz|tar\\.gz)")) &&
-                        e.size > 0 && !base.startsWith("MODEM") && !base.startsWith("CP_") && !base.contains("CSC") -> {
+                        e.size > 0 && !base.startsWith("MODEM") && !base.startsWith("CP_") && !CscPackage.isCscContainer(base) -> {
                         nested.add(spill(entryStream, base) to "archive")
                     }
                     TransferList.isDataName(base) || base.endsWith(".transfer.list", true) -> {
