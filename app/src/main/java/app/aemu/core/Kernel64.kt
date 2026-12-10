@@ -471,6 +471,11 @@ enum class Kernel64(
         propDefaults = mapOf("ro.vndk.version" to "28", "ro.vendor.build.security_patch" to "2023-08-05"), ownVendorUnderGsi = true, gpuBridge64 = true,
         sysFiles = mapOf("android_lcd/lcd_name" to "aemu\n"),
         ownVndkDir = "vendor/lib64/aemu-vndk", manifestFragmentsAside = true, trebleLinkerConfig = true, propAreaSize = 512 * 1024, cgroup2Root = true, partitionsAtRoot = true, bpfMapNotes = true, oneFingerprint = true, vendorHeapProps = true,
+        // (NeoEmu: a vendor firmware's own android.hardware.audio.service (13/14, e.g. Samsung A55 One UI 6.1 on 34)
+        // runs once the engine's @2.0-service host is set aside, but without this entry bringFirmwareHidlStackForAudio()
+        // never built its HIDL closure and GuestVm set no libpath for it — the same 134 abort → zygote 137 as S9/Note 9
+        // on 28/29. Mirrors 31 and 35+; the second dir is the engine's VNDK copy as on 35+.)
+        ownLibDirs = mapOf("vendor#bin#hw#android.hardware.audio.service" to "vendor/lib64/aemu-audio:vendor/lib64/aemu-vndk"),
         firmwareOwn = listOf("vendor#bin#hw#android.hardware.media.omx@1.0-service", "vendor#etc#init#android.hardware.media.omx@1.0-service.rc",
             "vendor#lib#libavservices_minijail_vendor.so", "vendor#lib#libmediacodecservice.so", "vendor#lib#libminijail_vendor.so",
             // Added for AEmulator Plus (2026-11-02): the empty libhidltransport and libhwbinder of 10+. A stock vendor side built for
@@ -521,6 +526,10 @@ enum class Kernel64(
         // answers, the apps inside the modules - the permission controller among them - are never scanned and system_server
         // dies with "There must be exactly one permissions manager; found []", zygote exit 137)
         ownVndkDir = "vendor/lib64/aemu-vndk", manifestFragmentsAside = true, trebleLinkerConfig = true, propAreaSize = 512 * 1024, cgroup2Root = true, partitionsAtRoot = true, bpfMapNotes = true, linkerConfigTool = "apex/com.android.runtime/bin/linkerconfig", mediaProfilesFallback = true, manifestFragmentsKept = listOf("health", "aemu-"), oneFingerprint = true, vendorHeapProps = true, ownVendorUnderGsi = true, odmManifestFragmentsAside = true, lazyAidlServices = true, apexStandIn = true, ramBudget = true, gpuBridge64 = true, bootHardwareProp = true,
+        // (NeoEmu: same as on 33 — Samsung A55 One UI 6.1: the firmware's own android.hardware.audio.service runs once
+        // the engine's @2.0-service host is set aside, but without this entry its HIDL closure was never built and
+        // GuestVm set no libpath for it (134 abort → zygote 137, as on 28/29). Mirrors 31 and 35+.)
+        ownLibDirs = mapOf("vendor#bin#hw#android.hardware.audio.service" to "vendor/lib64/aemu-audio:vendor/lib64/aemu-vndk"),
         firmwareOwn = listOf("vendor#bin#hw#android.hardware.media.omx@1.0-service", "vendor#etc#init#android.hardware.media.omx@1.0-service.rc",
             "vendor#lib#libavservices_minijail_vendor.so", "vendor#lib#libmediacodecservice.so", "vendor#lib#libminijail_vendor.so",
             // (the empty libhidltransport and libhwbinder of 10+, which the engine's HALs of 9 still name: a vendor side
