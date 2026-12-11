@@ -716,8 +716,20 @@ enum class Kernel64(
     val gralloc5Assets: String get() = "engines/n64-$tag-gralloc5"
 
     companion object {
-        /** A release nobody has brought up yet runs on the nearest older kernel. */
-        fun forApi(api: Int): Kernel64 = entries.firstOrNull { api in it.apis } ?: entries.lastOrNull { api > it.apis.last } ?: A6
+        /** The newest kernel there is (A17, API 37): its runner, its binder daemon and its rules are the newest tested ones. */
+        val newest: Kernel64 get() = A17
+
+        /**
+         * A release nobody has brought up yet runs on the nearest older kernel, and a release newer than every kernel
+         * runs on [newest]: Android 18 (API 38) has no kernel of its own yet (native/guest64/38 and assets/engines/n64-38
+         * are not built), so its firmware boots with A17's runner and rules rather than with no engine at all
+         * (see [AndroidRelease]).
+         */
+        fun forApi(api: Int): Kernel64 {
+            entries.firstOrNull { api in it.apis }?.let { return it }
+            if (api > newest.apis.last) return newest
+            return entries.lastOrNull { api > it.apis.last } ?: A6
+        }
 
         /**
          * Added for AEmulator Plus (2026-12-05): stand-ins for every release from 12 (API 31), on top of the kernel's own

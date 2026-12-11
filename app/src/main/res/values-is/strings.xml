@@ -108,7 +108,7 @@
     <string name="as_orig_sub">Höfundur Desire HD- og One M7-hermanna sem þetta verkefni þróaðist út frá</string>
     <string name="as_github">Frumkóði á GitHub</string>
     <string name="as_version">Útgáfa %1$s</string>
-    <string name="as_about">AEmulator Plus keyrir klassískan Android-fastbúnað á nútímasímum. Ókeypis og með opnum hugbúnaði.</string>
+    <string name="as_about">NeoEmu keyrir klassískan Android-fastbúnað á nútímasímum. Ókeypis og með opnum hugbúnaði.</string>
     <string name="log_copy">Afrita</string>
     <string name="log_export">Flytja út .log</string>
     <string name="log_copied">Afritað á klippiborð</string>
@@ -255,9 +255,9 @@
     <string name="update_download_error">Niðurhal mistókst: %1$s</string>
     <string name="update_open_github">Skoða á GitHub</string>
     <string name="vs_camera">Myndavél hýsils (á tilraunastigi)</string>
-    <string name="vs_camera_sub">HAL1-ROM: 640×480 forskoðun og ljósmyndir, aftari/fremri myndavél. Krefst heimildar og fullrar endurræsingar sýndarvélarinnar. Myndavélin lokast þegar AEmulator Plus fer í bakgrunn; opnaðu myndavélarforrit gestsins aftur. Myndskeið eru tekin upp í 640×480.</string>
+    <string name="vs_camera_sub">HAL1-ROM: 640×480 forskoðun og ljósmyndir, aftari/fremri myndavél. Krefst heimildar og fullrar endurræsingar sýndarvélarinnar. Myndavélin lokast þegar NeoEmu fer í bakgrunn; opnaðu myndavélarforrit gestsins aftur. Myndskeið eru tekin upp í 640×480.</string>
     <string name="vs_microphone">Hljóðnemi hýsils (á tilraunastigi)</string>
-    <string name="vs_microphone_sub">Forrit gests taka upp úr hljóðnema símans (upptökuforrit, minnismiðar). Krefst heimildar og fullrar endurræsingar sýndarvélarinnar. Upptöku lýkur þegar AEmulator Plus fer í bakgrunn; opnaðu upptökuforrit gestsins aftur. Aðeins 4.x ROM.</string>
+    <string name="vs_microphone_sub">Forrit gests taka upp úr hljóðnema símans (upptökuforrit, minnismiðar). Krefst heimildar og fullrar endurræsingar sýndarvélarinnar. Upptöku lýkur þegar NeoEmu fer í bakgrunn; opnaðu upptökuforrit gestsins aftur. Aðeins 4.x ROM.</string>
     <string name="microphone_permission_denied">Heimild fyrir hljóðnema hafnað. Forrit gests taka upp þögn; veittu heimild í stillingum Android-forritsins og endurræstu sýndarvélina að fullu til að reyna aftur.</string>
     <string name="vs_sim_title">SIM-kort</string>
     <string name="vs_sim_present">SIM-kort í</string>

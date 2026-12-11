@@ -92,7 +92,7 @@
     <string name="as_orig_sub">本プロジェクトの原点となった Desire HD・One M7 エミュレーターの作者</string>
     <string name="as_github">GitHub のソースコード</string>
     <string name="as_version">バージョン %1$s</string>
-    <string name="as_about">AEmulator Plus は最新のスマホで懐かしの Android ファームウェアを動かします。無料でオープンソースです。</string>
+    <string name="as_about">NeoEmu は最新のスマホで懐かしの Android ファームウェアを動かします。無料でオープンソースです。</string>
     <string name="vs_memory_mode">メモリー管理</string>
     <string name="vs_memory_light">軽量</string>
     <string name="vs_memory_medium">標準</string>
@@ -222,9 +222,9 @@
     <string name="update_download_error">ダウンロードに失敗しました：%1$s</string>
     <string name="update_open_github">GitHubで見る</string>
     <string name="vs_camera">ホストのカメラ（実験的）</string>
-    <string name="vs_camera_sub">HAL1 ROM：640×480のプレビューと写真、背面/前面カメラ。権限と仮想マシンの完全な再起動が必要です。AEmulator Plusがバックグラウンドになるとカメラは閉じます。ゲストのカメラアプリを開き直してください。動画の録画はできません。</string>
+    <string name="vs_camera_sub">HAL1 ROM：640×480のプレビューと写真、背面/前面カメラ。権限と仮想マシンの完全な再起動が必要です。NeoEmuがバックグラウンドになるとカメラは閉じます。ゲストのカメラアプリを開き直してください。動画の録画はできません。</string>
     <string name="vs_microphone">ホストのマイク（実験的）</string>
-    <string name="vs_microphone_sub">ゲストアプリがスマートフォンのマイクで録音します（ボイスレコーダー、メモ）。権限と仮想マシンの完全な再起動が必要です。AEmulator Plusがバックグラウンドになると録音は停止します。ゲストの録音アプリを開き直してください。4.x ROMのみ。</string>
+    <string name="vs_microphone_sub">ゲストアプリがスマートフォンのマイクで録音します（ボイスレコーダー、メモ）。権限と仮想マシンの完全な再起動が必要です。NeoEmuがバックグラウンドになると録音は停止します。ゲストの録音アプリを開き直してください。4.x ROMのみ。</string>
     <string name="microphone_permission_denied">マイクの権限が拒否されました。ゲストアプリは無音を録音します。Androidのアプリ設定で権限を許可し、仮想マシンを完全に再起動してもう一度お試しください。</string>
     <string name="camera_permission_denied">カメラの権限が拒否されました。ROMはホストのカメラにアクセスできない状態で起動します。Androidのアプリ設定で権限を許可し、仮想マシンを完全に再起動してもう一度お試しください。</string>
     <string name="vs_skip_setup">セットアップウィザードをスキップ</string>

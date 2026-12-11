@@ -108,7 +108,7 @@
     <string name="as_orig_sub">יוצר אמולטורי Desire HD ו-One M7 שמהם צמח הפרויקט הזה</string>
     <string name="as_github">קוד המקור ב-GitHub</string>
     <string name="as_version">גרסה %1$s</string>
-    <string name="as_about">AEmulator Plus מריץ קושחות Android קלאסיות בטלפונים מודרניים. חינמי ובקוד פתוח.</string>
+    <string name="as_about">NeoEmu מריץ קושחות Android קלאסיות בטלפונים מודרניים. חינמי ובקוד פתוח.</string>
     <string name="log_copy">העתק</string>
     <string name="log_export">ייצא .log</string>
     <string name="log_copied">הועתק ללוח</string>
@@ -244,9 +244,9 @@
     <string name="update_download_error">ההורדה נכשלה: %1$s</string>
     <string name="update_open_github">הצג ב-GitHub</string>
     <string name="vs_camera">מצלמת המארח (ניסיוני)</string>
-    <string name="vs_camera_sub">ROMs מסוג HAL1: תצוגה מקדימה ותמונות ב-640×480, מצלמה אחורית/קדמית. נדרשת הרשאה והפעלה מחדש מלאה של המכונה הווירטואלית. המצלמה נסגרת כש-AEmulator Plus עובר לרקע; פתח שוב את אפליקציית המצלמה באורח. וידאו מוקלט ב-640×480.</string>
+    <string name="vs_camera_sub">ROMs מסוג HAL1: תצוגה מקדימה ותמונות ב-640×480, מצלמה אחורית/קדמית. נדרשת הרשאה והפעלה מחדש מלאה של המכונה הווירטואלית. המצלמה נסגרת כש-NeoEmu עובר לרקע; פתח שוב את אפליקציית המצלמה באורח. וידאו מוקלט ב-640×480.</string>
     <string name="vs_microphone">מיקרופון המארח (ניסיוני)</string>
-    <string name="vs_microphone_sub">אפליקציות האורח מקליטות מהמיקרופון של הטלפון (מקליט קול, פתקים). נדרשת הרשאה והפעלה מחדש מלאה של המכונה הווירטואלית. ההקלטה נעצרת כש-AEmulator Plus עובר לרקע; פתח שוב את אפליקציית ההקלטה באורח. ‏ROMs מסוג 4.x בלבד.</string>
+    <string name="vs_microphone_sub">אפליקציות האורח מקליטות מהמיקרופון של הטלפון (מקליט קול, פתקים). נדרשת הרשאה והפעלה מחדש מלאה של המכונה הווירטואלית. ההקלטה נעצרת כש-NeoEmu עובר לרקע; פתח שוב את אפליקציית ההקלטה באורח. ‏ROMs מסוג 4.x בלבד.</string>
     <string name="microphone_permission_denied">הרשאת המיקרופון נדחתה. אפליקציות האורח יקליטו שקט; הענק הרשאה בהגדרות האפליקציה ב-Android והפעל מחדש את המכונה הווירטואלית במלואה כדי לנסות שוב.</string>
     <string name="vs_sim_title">כרטיסי SIM</string>
     <string name="vs_sim_present">כרטיס SIM מוכנס</string>

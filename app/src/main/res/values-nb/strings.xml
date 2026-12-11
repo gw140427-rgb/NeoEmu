@@ -109,7 +109,7 @@
     <string name="as_orig_sub">Skaperen av Desire HD- og One M7-emulatorene dette prosjektet vokste ut av</string>
     <string name="as_github">Kildekode på GitHub</string>
     <string name="as_version">Versjon %1$s</string>
-    <string name="as_about">AEmulator Plus kjører klassisk Android-fastvare på moderne telefoner. Gratis og åpen kildekode.</string>
+    <string name="as_about">NeoEmu kjører klassisk Android-fastvare på moderne telefoner. Gratis og åpen kildekode.</string>
     <string name="log_copy">Kopier</string>
     <string name="log_export">Eksporter .log</string>
     <string name="log_copied">Kopiert til utklippstavlen</string>
@@ -245,9 +245,9 @@
     <string name="update_download_error">Nedlastingen mislyktes: %1$s</string>
     <string name="update_open_github">Vis på GitHub</string>
     <string name="vs_camera">Vertens kamera (eksperimentelt)</string>
-    <string name="vs_camera_sub">HAL1-ROM-er: forhåndsvisning og bilder i 640×480, bak-/frontkamera. Krever tillatelse og en full omstart av VM-en. Kameraet lukkes når AEmulator Plus går i bakgrunnen; åpne gjestens kameraapp på nytt. Video tas opp i 640×480.</string>
+    <string name="vs_camera_sub">HAL1-ROM-er: forhåndsvisning og bilder i 640×480, bak-/frontkamera. Krever tillatelse og en full omstart av VM-en. Kameraet lukkes når NeoEmu går i bakgrunnen; åpne gjestens kameraapp på nytt. Video tas opp i 640×480.</string>
     <string name="vs_microphone">Vertens mikrofon (eksperimentelt)</string>
-    <string name="vs_microphone_sub">Gjesteapper tar opp fra telefonens mikrofon (lydopptaker, notater). Krever tillatelse og en full omstart av VM-en. Opptaket stopper når AEmulator Plus går i bakgrunnen; åpne gjestens opptaksapp på nytt. Kun 4.x-ROM-er.</string>
+    <string name="vs_microphone_sub">Gjesteapper tar opp fra telefonens mikrofon (lydopptaker, notater). Krever tillatelse og en full omstart av VM-en. Opptaket stopper når NeoEmu går i bakgrunnen; åpne gjestens opptaksapp på nytt. Kun 4.x-ROM-er.</string>
     <string name="microphone_permission_denied">Mikrofontillatelse avslått. Gjesteapper vil ta opp stillhet; gi tillatelse i Androids appinnstillinger og start VM-en helt på nytt for å prøve igjen.</string>
     <string name="vs_sim_title">SIM-kort</string>
     <string name="vs_sim_present">SIM-kort satt inn</string>

@@ -210,7 +210,7 @@
     <string name="lib3d_spec_model">မော်ဒယ်</string>
     <string name="as_upstream_row">မူလရင်းမြစ်- %1$s</string>
     <string name="as_original_row">မူရင်း- %1$s</string>
-    <string name="sms_default_body">AEmulator Plus မှ မင်္ဂလာပါ</string>
+    <string name="sms_default_body">NeoEmu မှ မင်္ဂလာပါ</string>
     <string name="theme_original">မူရင်း</string>
     <string name="theme_sunset">နေဝင်ချိန်</string>
     <string name="sim_country_emulator">အီမူလေတာ</string>

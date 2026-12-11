@@ -108,7 +108,7 @@
     <string name="as_orig_sub">Desire HD-ისა და One M7-ის ემულატორების შემქმნელი, რომლებისგანაც ეს პროექტი განვითარდა</string>
     <string name="as_github">საწყისი კოდი GitHub-ზე</string>
     <string name="as_version">ვერსია %1$s</string>
-    <string name="as_about">AEmulator Plus კლასიკურ Android-ის ფირმვერს თანამედროვე ტელეფონებზე უშვებს. უფასო და ღია კოდიანია.</string>
+    <string name="as_about">NeoEmu კლასიკურ Android-ის ფირმვერს თანამედროვე ტელეფონებზე უშვებს. უფასო და ღია კოდიანია.</string>
     <string name="log_copy">კოპირება</string>
     <string name="log_export">.log-ის ექსპორტი</string>
     <string name="log_copied">დაკოპირდა გაცვლის ბუფერში</string>
@@ -255,9 +255,9 @@
     <string name="update_download_error">ჩამოტვირთვა ვერ მოხერხდა: %1$s</string>
     <string name="update_open_github">GitHub-ზე ნახვა</string>
     <string name="vs_camera">ჰოსტის კამერა (ექსპერიმენტული)</string>
-    <string name="vs_camera_sub">HAL1 ROM-ები: 640×480 გადახედვა და ფოტოები, უკანა/წინა კამერა. საჭიროა ნებართვა და VM-ის სრული გადატვირთვა. კამერა იხურება, როცა AEmulator Plus ფონურ რეჟიმში გადადის; ხელახლა გახსენით სტუმრის კამერის აპი. ვიდეო იწერება 640×480-ზე.</string>
+    <string name="vs_camera_sub">HAL1 ROM-ები: 640×480 გადახედვა და ფოტოები, უკანა/წინა კამერა. საჭიროა ნებართვა და VM-ის სრული გადატვირთვა. კამერა იხურება, როცა NeoEmu ფონურ რეჟიმში გადადის; ხელახლა გახსენით სტუმრის კამერის აპი. ვიდეო იწერება 640×480-ზე.</string>
     <string name="vs_microphone">ჰოსტის მიკროფონი (ექსპერიმენტული)</string>
-    <string name="vs_microphone_sub">სტუმრის აპები ჩაწერენ ტელეფონის მიკროფონიდან (ხმის ჩამწერი, ჩანაწერები). საჭიროა ნებართვა და VM-ის სრული გადატვირთვა. ჩაწერა წყდება, როცა AEmulator Plus ფონურ რეჟიმში გადადის; ხელახლა გახსენით სტუმრის ჩამწერი აპი. მხოლოდ 4.x ROM-ები.</string>
+    <string name="vs_microphone_sub">სტუმრის აპები ჩაწერენ ტელეფონის მიკროფონიდან (ხმის ჩამწერი, ჩანაწერები). საჭიროა ნებართვა და VM-ის სრული გადატვირთვა. ჩაწერა წყდება, როცა NeoEmu ფონურ რეჟიმში გადადის; ხელახლა გახსენით სტუმრის ჩამწერი აპი. მხოლოდ 4.x ROM-ები.</string>
     <string name="microphone_permission_denied">მიკროფონის ნებართვა უარყოფილია. სტუმრის აპები ჩაწერენ სიჩუმეს; მიანიჭეთ ნებართვა Android-ის აპის პარამეტრებში და VM სრულად გადატვირთეთ ხელახლა საცდელად.</string>
     <string name="vs_sim_title">SIM ბარათები</string>
     <string name="vs_sim_present">SIM ბარათი ჩადებულია</string>

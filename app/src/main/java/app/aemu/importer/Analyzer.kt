@@ -188,7 +188,7 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
     }
 
     companion object {
-        const val VERSION = 25   // 25: buildWinsOverDefault also reads the partition sdk props (HyperOS image taken for Android 11 from the ramdisk sdk 30), images imported earlier are re-analysed once; 24: on Android 10+ system/build.prop overrides the ramdisk prop.default (an Android 13 system on an older boot ramdisk was taken for Android 12), images imported earlier are re-analysed once; 23: the storage list is read from every res/xml*/storage_list.xml of framework-res.apk (a Rockchip tablet image was stored with sdcardPath /mnt/sdcard and no volumes, MountService then died on the unknown path), images imported earlier are re-analysed once; 22: the property area follows the x86 guest libc's legacy record layout (LibcPropLayout), images imported earlier are re-analysed once; 21: a firmware of release 12+ whose sdk is one level behind (ColorOS 11.3 / Android 12 with sdk 30) is re-analysed as the release says; 20: an x86-64 firmware is recognised (GuestArch.X86_64, translated on the native engine), images imported earlier as "ARM" are re-analysed once; 19: "Desktop" tag from ro.product.system.device=desktop; 18: ICS developer builds (sdk 13, codename IceCreamSandwich) are API 14; 17: guest architecture (GuestArch) detected from the ELF files
+        const val VERSION = 26   // 26: a firmware of Android 18 (release 18, codename Daifuku) is read as API 38 instead of 19 (guessApi, effectiveApi), and the 16/17/18 preview codenames as their release, images imported earlier are re-analysed once; 25: buildWinsOverDefault also reads the partition sdk props (HyperOS image taken for Android 11 from the ramdisk sdk 30), images imported earlier are re-analysed once; 24: on Android 10+ system/build.prop overrides the ramdisk prop.default (an Android 13 system on an older boot ramdisk was taken for Android 12), images imported earlier are re-analysed once; 23: the storage list is read from every res/xml*/storage_list.xml of framework-res.apk (a Rockchip tablet image was stored with sdcardPath /mnt/sdcard and no volumes, MountService then died on the unknown path), images imported earlier are re-analysed once; 22: the property area follows the x86 guest libc's legacy record layout (LibcPropLayout), images imported earlier are re-analysed once; 21: a firmware of release 12+ whose sdk is one level behind (ColorOS 11.3 / Android 12 with sdk 30) is re-analysed as the release says; 20: an x86-64 firmware is recognised (GuestArch.X86_64, translated on the native engine), images imported earlier as "ARM" are re-analysed once; 19: "Desktop" tag from ro.product.system.device=desktop; 18: ICS developer builds (sdk 13, codename IceCreamSandwich) are API 14; 17: guest architecture (GuestArch) detected from the ELF files
 
         /**
          * Form-factor tag from ro.build.characteristics: if the line contains "tv" it is Google TV below API 18 and
@@ -248,7 +248,8 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
          * libGLES_emulation driver name, user_de dirs, direct zygote...), so SurfaceFlinger aborts without an EGL driver.
          */
         fun effectiveApi(sdk: Int?, codename: String?, release: String?): Int {
-            val code = codename?.trim()?.uppercase().orEmpty()
+            // (no spaces: the codenames of 17 and 18 are written "Cinnamon Bun" and "Daifuku" in a beta's build.prop)
+            val code = codename?.trim()?.uppercase().orEmpty().replace(" ", "")
             // ICS pre-release trees (e.g. "Android Full on Stingray" IRK22) still say sdk=13 (Honeycomb) with codename
             // "IceCreamSandwich", but ship the ICS AudioFlinger/audio_hw_device layout and init
             val rel = release?.trim()?.uppercase().orEmpty()
@@ -259,6 +260,13 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
                 code == "TIRAMISU" -> 33
                 code == "UPSIDEDOWNCAKE" -> 34
                 code == "VANILLAICECREAM" -> 35
+                // Added for NeoEmu (2026-12-11): the codenames of 16, 17 and 18 ("Baklava", "Cinnamon Bun", "Daifuku" - the
+                // last one out as Beta 1 on 2026-12-03). A beta of 18 reports the API level of 17 with a minor number
+                // (37.2, see ro.build.version.sdk_minor in PartitionChoice), so without this entry it was read as 17 with
+                // nothing of 18 in the rules; a firmware of 18 runs on the kernel of 17 (Kernel64.forApi) either way.
+                code == "BAKLAVA" -> 36
+                code == "CINNAMONBUN" -> 37
+                code == "DAIFUKU" -> 38
                 code == "ICECREAMSANDWICH" || rel == "ICECREAMSANDWICH" -> 14
                 else -> null
             }
@@ -297,6 +305,9 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
             rel.startsWith("9") -> 28; rel.startsWith("10") -> 29; rel.startsWith("11") -> 30
             rel.startsWith("12") -> 31; rel.startsWith("13") -> 33; rel.startsWith("14") -> 34
             rel.startsWith("15") -> 35; rel.startsWith("16") -> 36; rel.startsWith("17") -> 37
+            // Added for NeoEmu (2026-12-11): Android 18 (API 38, "Daifuku"). Without this the release number fell through to
+            // the "else" below and a tree that says only ro.build.version.release=18 was imported as Android 4.4 (API 19).
+            rel.startsWith("18") -> 38
             else -> 19
         }
 

@@ -22,7 +22,9 @@ object StorageList {
                     .filter { Regex("res/xml[^/]*/storage_list\\.xml").matches(it.name) }
                     .sortedBy { if (it.name == "res/xml/storage_list.xml") "" else it.name }
                     .toList()
-                entries.firstNotNullOfOrNull { e -> parse(z.getInputStream(e).readBytes()).takeIf { it.isNotEmpty() } } ?: emptyList()
+                // NeoEmu (2026-12-11): the entry's stream is closed after it is read - an apk with many res/xml* folders
+                // (or a corrupted one) left one inflated stream per candidate behind
+                entries.firstNotNullOfOrNull { e -> z.getInputStream(e).use { parse(it.readBytes()) }.takeIf { it.isNotEmpty() } } ?: emptyList()
             }
         }.getOrDefault(emptyList())
     }

@@ -92,7 +92,7 @@
     <string name="as_orig_sub">Projenin doğduğu Desire HD ve One M7 emülatörlerinin yaratıcısı</string>
     <string name="as_github">GitHub’da kaynak kod</string>
     <string name="as_version">Sürüm %1$s</string>
-    <string name="as_about">AEmulator Plus klasik Android yazılımlarını modern telefonlarda çalıştırır. Ücretsiz ve açık kaynak.</string>
+    <string name="as_about">NeoEmu klasik Android yazılımlarını modern telefonlarda çalıştırır. Ücretsiz ve açık kaynak.</string>
     <string name="vs_memory_mode">Bellek yönetimi</string>
     <string name="vs_memory_light">Hafif</string>
     <string name="vs_memory_medium">Orta</string>
@@ -222,9 +222,9 @@
     <string name="update_download_error">İndirme başarısız: %1$s</string>
     <string name="update_open_github">GitHub’da görüntüle</string>
     <string name="vs_camera">Ana makine kamerası (deneysel)</string>
-    <string name="vs_camera_sub">HAL1 ROM’ları: 640×480 önizleme ve fotoğraf, arka/ön kamera. İzin ve sanal makinenin tamamen yeniden başlatılması gerekir. AEmulator Plus arka plana alındığında kamera kapanır; misafir kamera uygulamasını yeniden açın. Video kaydı yok.</string>
+    <string name="vs_camera_sub">HAL1 ROM’ları: 640×480 önizleme ve fotoğraf, arka/ön kamera. İzin ve sanal makinenin tamamen yeniden başlatılması gerekir. NeoEmu arka plana alındığında kamera kapanır; misafir kamera uygulamasını yeniden açın. Video kaydı yok.</string>
     <string name="vs_microphone">Ana makine mikrofonu (deneysel)</string>
-    <string name="vs_microphone_sub">Misafir uygulamalar telefon mikrofonundan kaydeder (ses kayıt cihazı, notlar). İzin ve sanal makinenin tamamen yeniden başlatılması gerekir. AEmulator Plus arka plana alındığında kayıt durur; misafir kayıt uygulamasını yeniden açın. Yalnızca 4.x ROM’ları.</string>
+    <string name="vs_microphone_sub">Misafir uygulamalar telefon mikrofonundan kaydeder (ses kayıt cihazı, notlar). İzin ve sanal makinenin tamamen yeniden başlatılması gerekir. NeoEmu arka plana alındığında kayıt durur; misafir kayıt uygulamasını yeniden açın. Yalnızca 4.x ROM’ları.</string>
     <string name="microphone_permission_denied">Mikrofon izni reddedildi. Misafir uygulamalar sessizlik kaydeder; Android uygulama ayarlarından izin verin ve sanal makineyi tamamen yeniden başlatın.</string>
     <string name="camera_permission_denied">Kamera izni reddedildi. ROM, ana makine kamerasına erişim olmadan açılacak; yeniden denemek için Android uygulama ayarlarından izin verin ve sanal makineyi tamamen yeniden başlatın.</string>
     <string name="vs_skip_setup">Kurulum sihirbazını atla</string>

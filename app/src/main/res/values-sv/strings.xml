@@ -109,7 +109,7 @@
     <string name="as_orig_sub">Skaparen av emulatorerna för Desire HD och One M7 som det här projektet växte fram ur</string>
     <string name="as_github">Källkod på GitHub</string>
     <string name="as_version">Version %1$s</string>
-    <string name="as_about">AEmulator Plus kör klassisk Android-firmware på moderna telefoner. Gratis och med öppen källkod.</string>
+    <string name="as_about">NeoEmu kör klassisk Android-firmware på moderna telefoner. Gratis och med öppen källkod.</string>
     <string name="log_copy">Kopiera</string>
     <string name="log_export">Exportera .log</string>
     <string name="log_copied">Kopierat till Urklipp</string>
@@ -245,9 +245,9 @@
     <string name="update_download_error">Nedladdningen misslyckades: %1$s</string>
     <string name="update_open_github">Visa på GitHub</string>
     <string name="vs_camera">Värdens kamera (experimentell)</string>
-    <string name="vs_camera_sub">HAL1-ROM: förhandsvisning och foton i 640×480, bakre/främre kamera. Kräver behörighet och en fullständig omstart av den virtuella maskinen. Kameran stängs när AEmulator Plus hamnar i bakgrunden; öppna gästens kameraapp igen. Video spelas in i 640×480.</string>
+    <string name="vs_camera_sub">HAL1-ROM: förhandsvisning och foton i 640×480, bakre/främre kamera. Kräver behörighet och en fullständig omstart av den virtuella maskinen. Kameran stängs när NeoEmu hamnar i bakgrunden; öppna gästens kameraapp igen. Video spelas in i 640×480.</string>
     <string name="vs_microphone">Värdens mikrofon (experimentell)</string>
-    <string name="vs_microphone_sub">Gästappar spelar in från telefonens mikrofon (röstinspelare, anteckningar). Kräver behörighet och en fullständig omstart av den virtuella maskinen. Inspelningen avbryts när AEmulator Plus hamnar i bakgrunden; öppna gästens inspelningsapp igen. Endast 4.x-ROM.</string>
+    <string name="vs_microphone_sub">Gästappar spelar in från telefonens mikrofon (röstinspelare, anteckningar). Kräver behörighet och en fullständig omstart av den virtuella maskinen. Inspelningen avbryts när NeoEmu hamnar i bakgrunden; öppna gästens inspelningsapp igen. Endast 4.x-ROM.</string>
     <string name="microphone_permission_denied">Mikrofonbehörighet nekad. Gästappar spelar in tystnad; ge behörighet i Androids appinställningar och starta om den virtuella maskinen helt för att försöka igen.</string>
     <string name="vs_sim_title">SIM-kort</string>
     <string name="vs_sim_present">SIM-kort isatt</string>

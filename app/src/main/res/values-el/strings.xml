@@ -109,7 +109,7 @@
     <string name="as_orig_sub">Ο δημιουργός των εξομοιωτών Desire HD και One M7 από τους οποίους προέκυψε αυτό το έργο</string>
     <string name="as_github">Πηγαίος κώδικας στο GitHub</string>
     <string name="as_version">Έκδοση %1$s</string>
-    <string name="as_about">Το AEmulator Plus εκτελεί κλασικό firmware Android σε σύγχρονα τηλέφωνα. Δωρεάν και ανοιχτού κώδικα.</string>
+    <string name="as_about">Το NeoEmu εκτελεί κλασικό firmware Android σε σύγχρονα τηλέφωνα. Δωρεάν και ανοιχτού κώδικα.</string>
     <string name="log_copy">Αντιγραφή</string>
     <string name="log_export">Εξαγωγή .log</string>
     <string name="log_copied">Αντιγράφηκε στο πρόχειρο</string>
@@ -245,9 +245,9 @@
     <string name="update_download_error">Η λήψη απέτυχε: %1$s</string>
     <string name="update_open_github">Προβολή στο GitHub</string>
     <string name="vs_camera">Κάμερα κεντρικού υπολογιστή (πειραματικό)</string>
-    <string name="vs_camera_sub">ROM HAL1: προεπισκόπηση και φωτογραφίες 640×480, πίσω/μπροστινή κάμερα. Απαιτεί άδεια και πλήρη επανεκκίνηση του VM. Η κάμερα κλείνει όταν το AEmulator Plus περνά στο παρασκήνιο· ανοίξτε ξανά την εφαρμογή κάμερας του επισκέπτη. Το βίντεο εγγράφεται σε 640×480.</string>
+    <string name="vs_camera_sub">ROM HAL1: προεπισκόπηση και φωτογραφίες 640×480, πίσω/μπροστινή κάμερα. Απαιτεί άδεια και πλήρη επανεκκίνηση του VM. Η κάμερα κλείνει όταν το NeoEmu περνά στο παρασκήνιο· ανοίξτε ξανά την εφαρμογή κάμερας του επισκέπτη. Το βίντεο εγγράφεται σε 640×480.</string>
     <string name="vs_microphone">Μικρόφωνο κεντρικού υπολογιστή (πειραματικό)</string>
-    <string name="vs_microphone_sub">Οι εφαρμογές του επισκέπτη εγγράφουν από το μικρόφωνο του τηλεφώνου (καταγραφέας φωνής, σημειώσεις). Απαιτεί άδεια και πλήρη επανεκκίνηση του VM. Η εγγραφή σταματά όταν το AEmulator Plus περνά στο παρασκήνιο· ανοίξτε ξανά την εφαρμογή εγγραφής του επισκέπτη. Μόνο ROM 4.x.</string>
+    <string name="vs_microphone_sub">Οι εφαρμογές του επισκέπτη εγγράφουν από το μικρόφωνο του τηλεφώνου (καταγραφέας φωνής, σημειώσεις). Απαιτεί άδεια και πλήρη επανεκκίνηση του VM. Η εγγραφή σταματά όταν το NeoEmu περνά στο παρασκήνιο· ανοίξτε ξανά την εφαρμογή εγγραφής του επισκέπτη. Μόνο ROM 4.x.</string>
     <string name="microphone_permission_denied">Η άδεια μικροφώνου απορρίφθηκε. Οι εφαρμογές του επισκέπτη θα εγγράφουν σιωπή· δώστε την άδεια στις ρυθμίσεις εφαρμογής του Android και κάντε πλήρη επανεκκίνηση του VM για να δοκιμάσετε ξανά.</string>
     <string name="vs_sim_title">Κάρτες SIM</string>
     <string name="vs_sim_present">Κάρτα SIM τοποθετημένη</string>

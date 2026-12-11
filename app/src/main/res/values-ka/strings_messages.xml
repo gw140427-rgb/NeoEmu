@@ -212,7 +212,7 @@
     <string name="lib3d_spec_model">მოდელი</string>
     <string name="as_upstream_row">ორიგინალი (upstream): %1$s</string>
     <string name="as_original_row">საწყისი: %1$s</string>
-    <string name="sms_default_body">გამარჯობა AEmulator Plus-იდან</string>
+    <string name="sms_default_body">გამარჯობა NeoEmu-იდან</string>
     <string name="theme_original">ორიგინალური</string>
     <string name="theme_sunset">მზის ჩასვლა</string>
     <string name="sim_country_emulator">ემულატორი</string>

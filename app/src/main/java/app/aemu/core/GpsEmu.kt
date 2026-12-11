@@ -29,7 +29,8 @@ import kotlin.math.sqrt
  */
 object GpsEmu {
     const val MIN_API = 9
-    const val MAX_API = 37
+    /** the newest release served (Android 18, API 38: the AIDL receiver of 14 and later) - see [AndroidRelease] */
+    const val MAX_API = AndroidRelease.NEWEST_API
 
     /**
      * Added for AEmulator Plus, 2026-12-08: Android 1.0 - 2.2 (API 1 - 8) on the universal engine. Those releases have no libhardware GPS

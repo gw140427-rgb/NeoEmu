@@ -108,7 +108,7 @@
     <string name="as_orig_sub">Desire HD un One M7 emulatoru veidotājs, no kuriem izaudzis šis projekts</string>
     <string name="as_github">Pirmkods vietnē GitHub</string>
     <string name="as_version">Versija %1$s</string>
-    <string name="as_about">AEmulator Plus palaiž klasisko Android aparātprogrammatūru modernos tālruņos. Bezmaksas un ar atvērto pirmkodu.</string>
+    <string name="as_about">NeoEmu palaiž klasisko Android aparātprogrammatūru modernos tālruņos. Bezmaksas un ar atvērto pirmkodu.</string>
     <string name="log_copy">Kopēt</string>
     <string name="log_export">Eksportēt .log</string>
     <string name="log_copied">Nokopēts starpliktuvē</string>
@@ -255,9 +255,9 @@
     <string name="update_download_error">Lejupielāde neizdevās: %1$s</string>
     <string name="update_open_github">Skatīt vietnē GitHub</string>
     <string name="vs_camera">Saimnieka kamera (eksperimentāla)</string>
-    <string name="vs_camera_sub">HAL1 ROM: 640×480 priekšskatījums un fotoattēli, aizmugures/priekšējā kamera. Nepieciešama atļauja un pilna virtuālās mašīnas restartēšana. Kamera aizveras, kad AEmulator Plus tiek pārslēgta uz fonu; atkārtoti atveriet viesa kameras lietotni. Video tiek ierakstīts 640×480.</string>
+    <string name="vs_camera_sub">HAL1 ROM: 640×480 priekšskatījums un fotoattēli, aizmugures/priekšējā kamera. Nepieciešama atļauja un pilna virtuālās mašīnas restartēšana. Kamera aizveras, kad NeoEmu tiek pārslēgta uz fonu; atkārtoti atveriet viesa kameras lietotni. Video tiek ierakstīts 640×480.</string>
     <string name="vs_microphone">Saimnieka mikrofons (eksperimentāls)</string>
-    <string name="vs_microphone_sub">Viesa lietotnes ieraksta no tālruņa mikrofona (diktofons, piezīmes). Nepieciešama atļauja un pilna virtuālās mašīnas restartēšana. Ierakstīšana apstājas, kad AEmulator Plus tiek pārslēgta uz fonu; atkārtoti atveriet viesa diktofona lietotni. Tikai 4.x ROM.</string>
+    <string name="vs_microphone_sub">Viesa lietotnes ieraksta no tālruņa mikrofona (diktofons, piezīmes). Nepieciešama atļauja un pilna virtuālās mašīnas restartēšana. Ierakstīšana apstājas, kad NeoEmu tiek pārslēgta uz fonu; atkārtoti atveriet viesa diktofona lietotni. Tikai 4.x ROM.</string>
     <string name="microphone_permission_denied">Mikrofona atļauja liegta. Viesa lietotnes ierakstīs klusumu; piešķiriet atļauju Android lietotņu iestatījumos un pilnībā restartējiet virtuālo mašīnu, lai mēģinātu vēlreiz.</string>
     <string name="vs_sim_title">SIM kartes</string>
     <string name="vs_sim_present">SIM karte ievietota</string>

@@ -3413,7 +3413,11 @@ class Importer(
         for (i in fileTasks.indices) {
             errors[i]?.let { throw it }
             val (path, node) = fileTasks[i]
-            cap?.file(path, node, digests[i]!!)
+            // NeoEmu (2026-12-11): a worker that saw another file fail stops at once and leaves the rest of its range
+            // without a digest; the loop reached such an index before the one that carries the error and `digests[i]!!`
+            // ended the import with a NullPointerException that named no file instead of the real failure.
+            val digest = digests[i] ?: throw IOException("$path: the file was not read (the import stopped at another file of the same image)")
+            cap?.file(path, node, digest)
             files++; bytes += node.size
             if (i % 4 == 0) progressTimed(lt(R.string.ota_detail_with_name, mount, path.substringAfterLast('/')), -1f)
         }

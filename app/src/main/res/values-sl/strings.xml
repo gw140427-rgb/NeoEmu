@@ -108,7 +108,7 @@
     <string name="as_orig_sub">Ustvarjalec emulatorjev Desire HD in One M7, iz katerih je zrasel ta projekt</string>
     <string name="as_github">Izvorna koda na GitHubu</string>
     <string name="as_version">Različica %1$s</string>
-    <string name="as_about">AEmulator Plus zaganja klasično vdelano programsko opremo Androida na sodobnih telefonih. Brezplačno in odprtokodno.</string>
+    <string name="as_about">NeoEmu zaganja klasično vdelano programsko opremo Androida na sodobnih telefonih. Brezplačno in odprtokodno.</string>
     <string name="log_copy">Kopiraj</string>
     <string name="log_export">Izvozi .log</string>
     <string name="log_copied">Kopirano v odložišče</string>
@@ -255,9 +255,9 @@
     <string name="update_download_error">Prenos ni uspel: %1$s</string>
     <string name="update_open_github">Poglej na GitHubu</string>
     <string name="vs_camera">Kamera gostitelja (poskusno)</string>
-    <string name="vs_camera_sub">ROM-i HAL1: predogled in fotografije 640×480, zadnja/sprednja kamera. Zahteva dovoljenje in popoln ponovni zagon navideznega stroja. Kamera se zapre, ko AEmulator Plus preide v ozadje; ponovno odprite aplikacijo kamere v gostu. Video se snema v ločljivosti 640×480.</string>
+    <string name="vs_camera_sub">ROM-i HAL1: predogled in fotografije 640×480, zadnja/sprednja kamera. Zahteva dovoljenje in popoln ponovni zagon navideznega stroja. Kamera se zapre, ko NeoEmu preide v ozadje; ponovno odprite aplikacijo kamere v gostu. Video se snema v ločljivosti 640×480.</string>
     <string name="vs_microphone">Mikrofon gostitelja (poskusno)</string>
-    <string name="vs_microphone_sub">Aplikacije v gostu snemajo z mikrofona telefona (snemalnik glasu, zapiski). Zahteva dovoljenje in popoln ponovni zagon navideznega stroja. Snemanje se ustavi, ko AEmulator Plus preide v ozadje; ponovno odprite aplikacijo snemalnika. Samo ROM-i 4.x.</string>
+    <string name="vs_microphone_sub">Aplikacije v gostu snemajo z mikrofona telefona (snemalnik glasu, zapiski). Zahteva dovoljenje in popoln ponovni zagon navideznega stroja. Snemanje se ustavi, ko NeoEmu preide v ozadje; ponovno odprite aplikacijo snemalnika. Samo ROM-i 4.x.</string>
     <string name="microphone_permission_denied">Dovoljenje za mikrofon zavrnjeno. Aplikacije v gostu bodo snemale tišino; dovolite dostop v nastavitvah aplikacij Androida in za ponoven poskus popolnoma znova zaženite navidezni stroj.</string>
     <string name="vs_sim_title">Kartice SIM</string>
     <string name="vs_sim_present">Kartica SIM vstavljena</string>

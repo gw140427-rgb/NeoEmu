@@ -108,7 +108,7 @@
     <string name="as_orig_sub">Tvorac emulatora Desire HD i One M7 iz kojih je ovaj projekt izrastao</string>
     <string name="as_github">Izvorni kod na GitHubu</string>
     <string name="as_version">Verzija %1$s</string>
-    <string name="as_about">AEmulator Plus pokreće klasični Android firmver na modernim telefonima. Besplatan i otvorenog koda.</string>
+    <string name="as_about">NeoEmu pokreće klasični Android firmver na modernim telefonima. Besplatan i otvorenog koda.</string>
     <string name="log_copy">Kopiraj</string>
     <string name="log_export">Izvezi .log</string>
     <string name="log_copied">Kopirano u međuspremnik</string>
@@ -244,9 +244,9 @@
     <string name="update_download_error">Preuzimanje nije uspjelo: %1$s</string>
     <string name="update_open_github">Prikaži na GitHubu</string>
     <string name="vs_camera">Kamera domaćina (eksperimentalno)</string>
-    <string name="vs_camera_sub">HAL1 ROM-ovi: pregled i fotografije 640×480, stražnja/prednja kamera. Zahtijeva dopuštenje i potpuno ponovno pokretanje virtualnog stroja. Kamera se zatvara kad AEmulator Plus ode u pozadinu; ponovno otvorite aplikaciju kamere u gostu. Video se snima u 640×480.</string>
+    <string name="vs_camera_sub">HAL1 ROM-ovi: pregled i fotografije 640×480, stražnja/prednja kamera. Zahtijeva dopuštenje i potpuno ponovno pokretanje virtualnog stroja. Kamera se zatvara kad NeoEmu ode u pozadinu; ponovno otvorite aplikaciju kamere u gostu. Video se snima u 640×480.</string>
     <string name="vs_microphone">Mikrofon domaćina (eksperimentalno)</string>
-    <string name="vs_microphone_sub">Aplikacije u gostu snimaju s mikrofona telefona (diktafon, bilješke). Zahtijeva dopuštenje i potpuno ponovno pokretanje virtualnog stroja. Snimanje staje kad AEmulator Plus ode u pozadinu; ponovno otvorite aplikaciju diktafona u gostu. Samo ROM-ovi 4.x.</string>
+    <string name="vs_microphone_sub">Aplikacije u gostu snimaju s mikrofona telefona (diktafon, bilješke). Zahtijeva dopuštenje i potpuno ponovno pokretanje virtualnog stroja. Snimanje staje kad NeoEmu ode u pozadinu; ponovno otvorite aplikaciju diktafona u gostu. Samo ROM-ovi 4.x.</string>
     <string name="microphone_permission_denied">Dopuštenje za mikrofon je odbijeno. Aplikacije u gostu snimat će tišinu; dodijelite dopuštenje u postavkama Android aplikacije i potpuno ponovno pokrenite virtualni stroj da pokušate ponovno.</string>
     <string name="vs_sim_title">SIM kartice</string>
     <string name="vs_sim_present">SIM kartica umetnuta</string>

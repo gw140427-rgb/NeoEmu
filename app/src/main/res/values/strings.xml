@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- создано app/l10n/gen.py, правьте langs/*.py -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name" translatable="false">AEmulator Plus</string>
+    <string name="app_name" translatable="false">NeoEmu</string>
     <string name="channel_vm">Running system</string>
     <string name="vm_running">%1$s is running</string>
     <string name="vm_running_hint">Tap to return to the system screen</string>
@@ -102,7 +102,7 @@
     <string name="as_orig_sub">Creator of the Desire HD and One M7 emulators this project grew from</string>
     <string name="as_github">Source code on GitHub</string>
     <string name="as_version">Version %1$s</string>
-    <string name="as_about">AEmulator Plus runs classic Android firmware on modern phones. Free and open source.</string>
+    <string name="as_about">NeoEmu runs classic Android firmware on modern phones. Free and open source.</string>
     <string name="vs_memory_mode">Memory management</string>
     <string name="vs_memory_light">Light</string>
     <string name="vs_memory_medium">Medium</string>
@@ -319,7 +319,7 @@
     <string name="update_download_error">Download failed: %1$s</string>
     <string name="update_open_github">View on GitHub</string>
     <string name="vs_camera">Host camera (experimental)</string>
-    <string name="vs_camera_sub">Passes the phone\'s real cameras through (every lens): their resolutions, video size, frame rate, zoom, flash and focus, full-size photos and, to a guest that can say so (HAL 3, Android 8 and newer), aperture, focal length, sensor size, ISO range and more. Requires permission and a full VM restart. Camera closes when AEmulator Plus is backgrounded; reopen the guest camera app.</string>
+    <string name="vs_camera_sub">Passes the phone\'s real cameras through (every lens): their resolutions, video size, frame rate, zoom, flash and focus, full-size photos and, to a guest that can say so (HAL 3, Android 8 and newer), aperture, focal length, sensor size, ISO range and more. Requires permission and a full VM restart. Camera closes when NeoEmu is backgrounded; reopen the guest camera app.</string>
     <string name="vs_camera_custom">Custom camera specs</string>
     <string name="vs_camera_custom_sub">Off: everything the phone\'s cameras offer is passed through. On: set each camera below. A value under the phone\'s is reported and gives less; a value over it is reported as set and gives the most the phone can do. Empty = the phone\'s own.</string>
     <string name="vs_camera_none">No host camera found (or camera permission not granted yet)</string>
@@ -366,7 +366,7 @@
     <string name="vs_camera_level_auto">What this camera honours (limited)</string>
     <string name="vs_camera_focus_modes">Focus modes</string>
     <string name="vs_microphone">Host microphone (experimental)</string>
-    <string name="vs_microphone_sub">Guest apps record from the phone microphone (voice recorder, notes). Requires permission and a full VM restart. Recording stops when AEmulator Plus is backgrounded; reopen the guest recorder app. 4.x ROMs only.</string>
+    <string name="vs_microphone_sub">Guest apps record from the phone microphone (voice recorder, notes). Requires permission and a full VM restart. Recording stops when NeoEmu is backgrounded; reopen the guest recorder app. 4.x ROMs only.</string>
     <string name="vs_fingerprint" tools:ignore="MissingTranslation" xmlns:tools="http://schemas.android.com/tools">Fingerprint sensor</string>
     <string name="vs_fingerprint_sub" tools:ignore="MissingTranslation" xmlns:tools="http://schemas.android.com/tools">Emulates a fingerprint sensor in the guest for BiometricPrompt and FingerprintManager apps.</string>
     <string name="m_fingerprint" tools:ignore="MissingTranslation" xmlns:tools="http://schemas.android.com/tools">Fingerprint sensor</string>

@@ -58,8 +58,8 @@ android {
         // 28: гостевые бинарники запускаются из каталога данных приложения (W^X для targetSdk>=29)
         //noinspection ExpiredTargetSdkVersion
         targetSdk = 28
-        versionCode = 320
-        versionName = "0.0.0.3.20" // <AEmulator base>.<Plus release>
+        versionCode = 321 // NeoEmu 1.0.0-neo (AEmulator Plus 320 + 1)
+        versionName = "1.0.0-neo" // NeoEmu release; the AEmulator Plus numbering was 0.0.0.3.20
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -143,7 +143,7 @@ tasks.register<Copy>("copyReleaseApks") {
     val v = android.defaultConfig.versionName
     from(layout.buildDirectory.dir("outputs/apk/release")) {
         include("*.apk")
-        rename { "AEmulator-Plus-app.aemu.plus.apk" }
+        rename { "NeoEmu-app.aemu.plus.apk" }
     }
     into(rootProject.layout.projectDirectory.dir("release-apks/$v"))
 }

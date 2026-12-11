@@ -92,7 +92,7 @@
     <string name="as_orig_sub">صانع محاكيات Desire HD وOne M7 التي نشأ منها المشروع</string>
     <string name="as_github">الشفرة المصدرية على GitHub</string>
     <string name="as_version">الإصدار %1$s</string>
-    <string name="as_about">يشغّل AEmulator Plus برامج أندرويد الكلاسيكية على الهواتف الحديثة. مجاني ومفتوح المصدر.</string>
+    <string name="as_about">يشغّل NeoEmu برامج أندرويد الكلاسيكية على الهواتف الحديثة. مجاني ومفتوح المصدر.</string>
     <string name="vs_memory_mode">إدارة الذاكرة</string>
     <string name="vs_memory_light">خفيفة</string>
     <string name="vs_memory_medium">متوسطة</string>
@@ -222,9 +222,9 @@
     <string name="update_download_error">فشل التنزيل: %1$s</string>
     <string name="update_open_github">عرض على GitHub</string>
     <string name="vs_camera">كاميرا المضيف (تجريبي)</string>
-    <string name="vs_camera_sub">روم HAL1: معاينة وصور بدقة 640×480، كاميرا خلفية/أمامية. يتطلب إذنًا وإعادة تشغيل كاملة للجهاز الافتراضي. تُغلق الكاميرا عند انتقال AEmulator Plus إلى الخلفية؛ أعد فتح تطبيق الكاميرا في الضيف. لا يوجد تسجيل فيديو.</string>
+    <string name="vs_camera_sub">روم HAL1: معاينة وصور بدقة 640×480، كاميرا خلفية/أمامية. يتطلب إذنًا وإعادة تشغيل كاملة للجهاز الافتراضي. تُغلق الكاميرا عند انتقال NeoEmu إلى الخلفية؛ أعد فتح تطبيق الكاميرا في الضيف. لا يوجد تسجيل فيديو.</string>
     <string name="vs_microphone">ميكروفون المضيف (تجريبي)</string>
-    <string name="vs_microphone_sub">تسجّل تطبيقات الضيف من ميكروفون الهاتف (مسجّل الصوت، الملاحظات). يتطلب إذنًا وإعادة تشغيل كاملة للجهاز الافتراضي. يتوقف التسجيل عند انتقال AEmulator Plus إلى الخلفية؛ أعد فتح تطبيق التسجيل في الضيف. روم 4.x فقط.</string>
+    <string name="vs_microphone_sub">تسجّل تطبيقات الضيف من ميكروفون الهاتف (مسجّل الصوت، الملاحظات). يتطلب إذنًا وإعادة تشغيل كاملة للجهاز الافتراضي. يتوقف التسجيل عند انتقال NeoEmu إلى الخلفية؛ أعد فتح تطبيق التسجيل في الضيف. روم 4.x فقط.</string>
     <string name="microphone_permission_denied">تم رفض إذن الميكروفون. ستسجّل تطبيقات الضيف صمتًا؛ امنح الإذن من إعدادات تطبيق Android وأعد تشغيل الجهاز الافتراضي بالكامل للمحاولة مجددًا.</string>
     <string name="camera_permission_denied">تم رفض إذن الكاميرا. سيُقلع الروم دون الوصول إلى كاميرا المضيف؛ امنح الإذن من إعدادات تطبيق Android وأعد تشغيل الجهاز الافتراضي بالكامل للمحاولة مجددًا.</string>
     <string name="vs_skip_setup">تخطي معالج الإعداد</string>

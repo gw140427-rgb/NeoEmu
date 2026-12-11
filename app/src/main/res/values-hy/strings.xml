@@ -108,7 +108,7 @@
     <string name="as_orig_sub">Desire HD-ի և One M7-ի էմուլյատորների ստեղծողը, որոնցից աճել է այս նախագիծը</string>
     <string name="as_github">Սկզբնական կոդը GitHub-ում</string>
     <string name="as_version">Տարբերակ %1$s</string>
-    <string name="as_about">AEmulator Plus-ը Android-ի դասական որոնվածք է աշխատեցնում ժամանակակից հեռախոսների վրա։ Անվճար է և բաց կոդով։</string>
+    <string name="as_about">NeoEmu-ը Android-ի դասական որոնվածք է աշխատեցնում ժամանակակից հեռախոսների վրա։ Անվճար է և բաց կոդով։</string>
     <string name="log_copy">Պատճենել</string>
     <string name="log_export">Արտահանել .log</string>
     <string name="log_copied">Պատճենվեց clipboard-ում</string>
@@ -255,9 +255,9 @@
     <string name="update_download_error">Ներբեռնումը ձախողվեց՝ %1$s</string>
     <string name="update_open_github">Դիտել GitHub-ում</string>
     <string name="vs_camera">Հոսթի տեսախցիկ (փորձարարական)</string>
-    <string name="vs_camera_sub">HAL1 ROM-եր. 640×480 նախադիտում և լուսանկարներ, հետևի/առջևի տեսախցիկ։ Պահանջում է թույլտվություն և VM-ի լրիվ վերագործարկում։ Տեսախցիկը փակվում է, երբ AEmulator Plus-ը անցնում է ֆոնային ռեժիմի. կրկին բացեք հյուրի տեսախցիկի հավելվածը։ Տեսանյութը գրանցվում է 640×480-ով։</string>
+    <string name="vs_camera_sub">HAL1 ROM-եր. 640×480 նախադիտում և լուսանկարներ, հետևի/առջևի տեսախցիկ։ Պահանջում է թույլտվություն և VM-ի լրիվ վերագործարկում։ Տեսախցիկը փակվում է, երբ NeoEmu-ը անցնում է ֆոնային ռեժիմի. կրկին բացեք հյուրի տեսախցիկի հավելվածը։ Տեսանյութը գրանցվում է 640×480-ով։</string>
     <string name="vs_microphone">Հոսթի խոսափող (փորձարարական)</string>
-    <string name="vs_microphone_sub">Հյուրի հավելվածները ձայնագրում են հեռախոսի խոսափողից (ձայնագրիչ, նշումներ)։ Պահանջում է թույլտվություն և VM-ի լրիվ վերագործարկում։ Ձայնագրումը դադարում է, երբ AEmulator Plus-ը անցնում է ֆոնային ռեժիմի. կրկին բացեք հյուրի ձայնագրիչը։ Միայն 4.x ROM-եր։</string>
+    <string name="vs_microphone_sub">Հյուրի հավելվածները ձայնագրում են հեռախոսի խոսափողից (ձայնագրիչ, նշումներ)։ Պահանջում է թույլտվություն և VM-ի լրիվ վերագործարկում։ Ձայնագրումը դադարում է, երբ NeoEmu-ը անցնում է ֆոնային ռեժիմի. կրկին բացեք հյուրի ձայնագրիչը։ Միայն 4.x ROM-եր։</string>
     <string name="microphone_permission_denied">Խոսափողի թույլտվությունը մերժվել է։ Հյուրի հավելվածները կձայնագրեն լռություն. տվեք թույլտվություն Android-ի հավելվածի կարգավորումներում և VM-ը լրիվ վերագործարկեք՝ կրկին փորձելու համար։</string>
     <string name="vs_sim_title">SIM քարտեր</string>
     <string name="vs_sim_present">SIM քարտը տեղադրված է</string>

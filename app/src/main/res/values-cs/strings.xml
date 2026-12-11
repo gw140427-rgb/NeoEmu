@@ -108,7 +108,7 @@
     <string name="as_orig_sub">Tvůrce emulátorů Desire HD a One M7, z nichž tento projekt vyrostl</string>
     <string name="as_github">Zdrojový kód na GitHubu</string>
     <string name="as_version">Verze %1$s</string>
-    <string name="as_about">AEmulator Plus spouští klasický firmware Androidu na moderních telefonech. Zdarma a s otevřeným zdrojovým kódem.</string>
+    <string name="as_about">NeoEmu spouští klasický firmware Androidu na moderních telefonech. Zdarma a s otevřeným zdrojovým kódem.</string>
     <string name="log_copy">Kopírovat</string>
     <string name="log_export">Exportovat .log</string>
     <string name="log_copied">Zkopírováno do schránky</string>
@@ -244,9 +244,9 @@
     <string name="update_download_error">Stahování selhalo: %1$s</string>
     <string name="update_open_github">Zobrazit na GitHubu</string>
     <string name="vs_camera">Kamera hostitele (experimentální)</string>
-    <string name="vs_camera_sub">ROM HAL1: náhled a fotky 640×480, zadní/přední kamera. Vyžaduje oprávnění a úplný restart VM. Kamera se zavře, když AEmulator Plus přejde do pozadí; znovu otevřete aplikaci fotoaparátu v hostovaném systému. Video se nahrává v rozlišení 640×480.</string>
+    <string name="vs_camera_sub">ROM HAL1: náhled a fotky 640×480, zadní/přední kamera. Vyžaduje oprávnění a úplný restart VM. Kamera se zavře, když NeoEmu přejde do pozadí; znovu otevřete aplikaci fotoaparátu v hostovaném systému. Video se nahrává v rozlišení 640×480.</string>
     <string name="vs_microphone">Mikrofon hostitele (experimentální)</string>
-    <string name="vs_microphone_sub">Aplikace v hostovaném systému nahrávají z mikrofonu telefonu (diktafon, poznámky). Vyžaduje oprávnění a úplný restart VM. Nahrávání se zastaví, když AEmulator Plus přejde do pozadí; znovu otevřete aplikaci diktafonu. Pouze ROM 4.x.</string>
+    <string name="vs_microphone_sub">Aplikace v hostovaném systému nahrávají z mikrofonu telefonu (diktafon, poznámky). Vyžaduje oprávnění a úplný restart VM. Nahrávání se zastaví, když NeoEmu přejde do pozadí; znovu otevřete aplikaci diktafonu. Pouze ROM 4.x.</string>
     <string name="microphone_permission_denied">Oprávnění k mikrofonu zamítnuto. Aplikace v hostovaném systému budou nahrávat ticho; udělte oprávnění v nastavení aplikací Androidu a pro nový pokus VM úplně restartujte.</string>
     <string name="vs_sim_title">Karty SIM</string>
     <string name="vs_sim_present">SIM karta vložena</string>

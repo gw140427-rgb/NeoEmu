@@ -109,7 +109,7 @@
     <string name="as_orig_sub">Осы жоба негізделген Desire HD және One M7 эмуляторларының жасаушысы</string>
     <string name="as_github">GitHub-тағы бастапқы код</string>
     <string name="as_version">%1$s нұсқасы</string>
-    <string name="as_about">AEmulator Plus классикалық Android микробағдарламасын заманауи телефондарда іске қосады. Тегін және ашық бастапқы кодты.</string>
+    <string name="as_about">NeoEmu классикалық Android микробағдарламасын заманауи телефондарда іске қосады. Тегін және ашық бастапқы кодты.</string>
     <string name="log_copy">Көшіру</string>
     <string name="log_export">.log экспорттау</string>
     <string name="log_copied">Буферге көшірілді</string>
@@ -245,9 +245,9 @@
     <string name="update_download_error">Жүктеу сәтсіз аяқталды: %1$s</string>
     <string name="update_open_github">GitHub-та қарау</string>
     <string name="vs_camera">Хост камерасы (эксперименттік)</string>
-    <string name="vs_camera_sub">HAL1 ROM-дары: 640×480 алдын ала қарау және фотолар, артқы/алдыңғы камера. Рұқсат пен VM-ді толық қайта іске қосу қажет. AEmulator Plus фонға өткенде камера жабылады; қонақтың камера қолданбасын қайта ашыңыз. Бейне 640×480 өлшемінде жазылады.</string>
+    <string name="vs_camera_sub">HAL1 ROM-дары: 640×480 алдын ала қарау және фотолар, артқы/алдыңғы камера. Рұқсат пен VM-ді толық қайта іске қосу қажет. NeoEmu фонға өткенде камера жабылады; қонақтың камера қолданбасын қайта ашыңыз. Бейне 640×480 өлшемінде жазылады.</string>
     <string name="vs_microphone">Хост микрофоны (эксперименттік)</string>
-    <string name="vs_microphone_sub">Қонақ қолданбалары телефон микрофонынан жазады (диктофон, жазбалар). Рұқсат пен VM-ді толық қайта іске қосу қажет. AEmulator Plus фонға өткенде жазу тоқтайды; қонақтың диктофон қолданбасын қайта ашыңыз. Тек 4.x ROM-дары.</string>
+    <string name="vs_microphone_sub">Қонақ қолданбалары телефон микрофонынан жазады (диктофон, жазбалар). Рұқсат пен VM-ді толық қайта іске қосу қажет. NeoEmu фонға өткенде жазу тоқтайды; қонақтың диктофон қолданбасын қайта ашыңыз. Тек 4.x ROM-дары.</string>
     <string name="microphone_permission_denied">Микрофонға рұқсат берілмеді. Қонақ қолданбалары тыныштықты жазады; Android қолданба параметрлерінде рұқсат беріп, қайталау үшін VM-ді толық қайта іске қосыңыз.</string>
     <string name="vs_sim_title">SIM карталар</string>
     <string name="vs_sim_present">SIM карта салынған</string>

@@ -92,7 +92,7 @@
     <string name="as_orig_sub">Desire HD और One M7 एमुलेटर के निर्माता, जिनसे यह प्रोजेक्ट बना</string>
     <string name="as_github">GitHub पर सोर्स कोड</string>
     <string name="as_version">संस्करण %1$s</string>
-    <string name="as_about">AEmulator Plus आधुनिक फ़ोनों पर पुराने Android फ़र्मवेयर चलाता है। मुफ़्त और ओपन सोर्स।</string>
+    <string name="as_about">NeoEmu आधुनिक फ़ोनों पर पुराने Android फ़र्मवेयर चलाता है। मुफ़्त और ओपन सोर्स।</string>
     <string name="vs_memory_mode">मेमोरी प्रबंधन</string>
     <string name="vs_memory_light">हल्का</string>
     <string name="vs_memory_medium">मध्यम</string>
@@ -222,9 +222,9 @@
     <string name="update_download_error">डाउनलोड विफल: %1$s</string>
     <string name="update_open_github">GitHub पर देखें</string>
     <string name="vs_camera">होस्ट कैमरा (प्रायोगिक)</string>
-    <string name="vs_camera_sub">HAL1 ROM: 640×480 प्रीव्यू और फ़ोटो, पीछे/आगे का कैमरा। अनुमति और VM को पूरी तरह रीस्टार्ट करना ज़रूरी है। AEmulator Plus के बैकग्राउंड में जाने पर कैमरा बंद हो जाता है; गेस्ट का कैमरा ऐप फिर से खोलें। वीडियो रिकॉर्डिंग नहीं।</string>
+    <string name="vs_camera_sub">HAL1 ROM: 640×480 प्रीव्यू और फ़ोटो, पीछे/आगे का कैमरा। अनुमति और VM को पूरी तरह रीस्टार्ट करना ज़रूरी है। NeoEmu के बैकग्राउंड में जाने पर कैमरा बंद हो जाता है; गेस्ट का कैमरा ऐप फिर से खोलें। वीडियो रिकॉर्डिंग नहीं।</string>
     <string name="vs_microphone">होस्ट माइक्रोफ़ोन (प्रायोगिक)</string>
-    <string name="vs_microphone_sub">गेस्ट ऐप फ़ोन के माइक्रोफ़ोन से रिकॉर्ड करते हैं (वॉइस रिकॉर्डर, नोट्स)। अनुमति और VM का पूरा रीस्टार्ट ज़रूरी है। AEmulator Plus के बैकग्राउंड में जाने पर रिकॉर्डिंग रुक जाती है; गेस्ट का रिकॉर्डर ऐप फिर से खोलें। सिर्फ़ 4.x ROM।</string>
+    <string name="vs_microphone_sub">गेस्ट ऐप फ़ोन के माइक्रोफ़ोन से रिकॉर्ड करते हैं (वॉइस रिकॉर्डर, नोट्स)। अनुमति और VM का पूरा रीस्टार्ट ज़रूरी है। NeoEmu के बैकग्राउंड में जाने पर रिकॉर्डिंग रुक जाती है; गेस्ट का रिकॉर्डर ऐप फिर से खोलें। सिर्फ़ 4.x ROM।</string>
     <string name="microphone_permission_denied">माइक्रोफ़ोन अनुमति अस्वीकार कर दी गई। गेस्ट ऐप सन्नाटा रिकॉर्ड करेंगे; Android ऐप सेटिंग में अनुमति दें और VM को पूरी तरह रीस्टार्ट करें।</string>
     <string name="camera_permission_denied">कैमरा अनुमति अस्वीकार कर दी गई। ROM होस्ट कैमरा की पहुँच के बिना बूट होगा; दोबारा कोशिश करने के लिए Android ऐप सेटिंग में अनुमति दें और VM को पूरी तरह रीस्टार्ट करें।</string>
     <string name="vs_skip_setup">सेटअप विज़ार्ड छोड़ें</string>

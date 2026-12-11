@@ -8,7 +8,7 @@ package app.aemu.core
  *    replaces system/lib/libcamera.so (the original is kept); not for HTC's own camera interface or the older/other 2.x ones
  *  - native arm64 engine: HAL1 for 5.0 - 7.1 (module API 1.0 up to 7.0, 2.4 for 7.1), then HAL 3 by release (same host passthrough,
  *    only the declared camera device version differs, see native/camerahal-n64/camera_hal3_host.c):
- *      Android 8.0 (26) device 3.2, Android 8.1 (27) device 3.3, Android 9 - 17 (28 - 37) device 3.4.
+ *      Android 8.0 (26) device 3.2, Android 8.1 (27) device 3.3, Android 9 - 18 (28 - 38) device 3.4.
  *    A 3.4 device needs the guest's camera.device@3.4-impl.so and a camera provider that offers it as device@3.4. No engine
  *    tree ships those, so the app brings its own set (assets/engines/camera34, built from android-9.0.0_r1 by
  *    native/camera-device34, see [STACK34_FILES]) and TreeFixer installs it for Android 9 - 17 where the tree has the engine's
@@ -19,7 +19,8 @@ object CameraSupport {
     const val KK_MIN_API = 14
     const val KK_MAX_API = 25
     const val N64_MIN_API = 21
-    const val N64_MAX_API = 37
+    /** the newest release with the host camera: Android 18 (API 38), which keeps the 3.3 / 3.4 HAL and the AIDL provider of 17 - see [AndroidRelease] */
+    const val N64_MAX_API = AndroidRelease.NEWEST_API
     /** the last release whose camera service takes a module API 1.0 HAL */
     const val MODULE_1_0_MAX_API = 24
     /** first release with a HAL 3 only camera service (the 64-bit HAL 3.3 build) */

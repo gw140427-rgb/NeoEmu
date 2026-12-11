@@ -92,7 +92,7 @@
     <string name="as_orig_sub">سازندهٔ شبیه‌سازهای Desire HD و One M7 که پروژه از آن‌ها رشد کرد</string>
     <string name="as_github">کد منبع در GitHub</string>
     <string name="as_version">نسخهٔ %1$s</string>
-    <string name="as_about">AEmulator Plus فرم‌ویرهای کلاسیک اندروید را روی گوشی‌های مدرن اجرا می‌کند. رایگان و متن‌باز.</string>
+    <string name="as_about">NeoEmu فرم‌ویرهای کلاسیک اندروید را روی گوشی‌های مدرن اجرا می‌کند. رایگان و متن‌باز.</string>
     <string name="vs_memory_mode">مدیریت حافظه</string>
     <string name="vs_memory_light">سبک</string>
     <string name="vs_memory_medium">متوسط</string>
@@ -222,9 +222,9 @@
     <string name="update_download_error">دانلود ناموفق بود: %1$s</string>
     <string name="update_open_github">مشاهده در GitHub</string>
     <string name="vs_camera">دوربین میزبان (آزمایشی)</string>
-    <string name="vs_camera_sub">رام‌های HAL1: پیش‌نمایش و عکس 640×480، دوربین پشت/جلو. به مجوز و راه‌اندازی مجدد کامل ماشین مجازی نیاز دارد. وقتی AEmulator Plus به پس‌زمینه می‌رود دوربین بسته می‌شود؛ برنامه دوربین مهمان را دوباره باز کنید. ضبط ویدیو وجود ندارد.</string>
+    <string name="vs_camera_sub">رام‌های HAL1: پیش‌نمایش و عکس 640×480، دوربین پشت/جلو. به مجوز و راه‌اندازی مجدد کامل ماشین مجازی نیاز دارد. وقتی NeoEmu به پس‌زمینه می‌رود دوربین بسته می‌شود؛ برنامه دوربین مهمان را دوباره باز کنید. ضبط ویدیو وجود ندارد.</string>
     <string name="vs_microphone">میکروفون میزبان (آزمایشی)</string>
-    <string name="vs_microphone_sub">برنامه‌های مهمان با میکروفون گوشی ضبط می‌کنند (ضبط صدا، یادداشت‌ها). به مجوز و راه‌اندازی مجدد کامل ماشین مجازی نیاز دارد. با رفتن AEmulator Plus به پس‌زمینه ضبط متوقف می‌شود؛ برنامه ضبط مهمان را دوباره باز کنید. فقط رام 4.x.</string>
+    <string name="vs_microphone_sub">برنامه‌های مهمان با میکروفون گوشی ضبط می‌کنند (ضبط صدا، یادداشت‌ها). به مجوز و راه‌اندازی مجدد کامل ماشین مجازی نیاز دارد. با رفتن NeoEmu به پس‌زمینه ضبط متوقف می‌شود؛ برنامه ضبط مهمان را دوباره باز کنید. فقط رام 4.x.</string>
     <string name="microphone_permission_denied">مجوز میکروفون رد شد. برنامه‌های مهمان سکوت ضبط می‌کنند؛ مجوز را در تنظیمات برنامه اندروید بدهید و ماشین مجازی را کاملاً راه‌اندازی مجدد کنید.</string>
     <string name="camera_permission_denied">مجوز دوربین رد شد. رام بدون دسترسی به دوربین میزبان بوت می‌شود؛ برای تلاش دوباره، مجوز را در تنظیمات برنامه اندروید بدهید و ماشین مجازی را کاملاً راه‌اندازی مجدد کنید.</string>
     <string name="vs_skip_setup">رد شدن از راهنمای راه‌اندازی</string>

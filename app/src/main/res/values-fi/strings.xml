@@ -109,7 +109,7 @@
     <string name="as_orig_sub">Desire HD- ja One M7 -emulaattorien luoja, joista tämä projekti kasvoi</string>
     <string name="as_github">Lähdekoodi GitHubissa</string>
     <string name="as_version">Versio %1$s</string>
-    <string name="as_about">AEmulator Plus ajaa klassista Android-laiteohjelmistoa moderneilla puhelimilla. Ilmainen ja avoimen lähdekoodin.</string>
+    <string name="as_about">NeoEmu ajaa klassista Android-laiteohjelmistoa moderneilla puhelimilla. Ilmainen ja avoimen lähdekoodin.</string>
     <string name="log_copy">Kopioi</string>
     <string name="log_export">Vie .log</string>
     <string name="log_copied">Kopioitu leikepöydälle</string>
@@ -245,9 +245,9 @@
     <string name="update_download_error">Lataus epäonnistui: %1$s</string>
     <string name="update_open_github">Näytä GitHubissa</string>
     <string name="vs_camera">Isännän kamera (kokeellinen)</string>
-    <string name="vs_camera_sub">HAL1-ROMit: 640×480-esikatselu ja valokuvat, taka-/etukamera. Vaatii luvan ja järjestelmän täyden uudelleenkäynnistyksen. Kamera sulkeutuu, kun AEmulator Plus siirtyy taustalle; avaa vieraan kamerasovellus uudelleen. Video tallennetaan tarkkuudella 640×480.</string>
+    <string name="vs_camera_sub">HAL1-ROMit: 640×480-esikatselu ja valokuvat, taka-/etukamera. Vaatii luvan ja järjestelmän täyden uudelleenkäynnistyksen. Kamera sulkeutuu, kun NeoEmu siirtyy taustalle; avaa vieraan kamerasovellus uudelleen. Video tallennetaan tarkkuudella 640×480.</string>
     <string name="vs_microphone">Isännän mikrofoni (kokeellinen)</string>
-    <string name="vs_microphone_sub">Vieraan sovellukset tallentavat puhelimen mikrofonista (ääninauhuri, muistiinpanot). Vaatii luvan ja järjestelmän täyden uudelleenkäynnistyksen. Tallennus pysähtyy, kun AEmulator Plus siirtyy taustalle; avaa vieraan nauhurisovellus uudelleen. Vain 4.x-ROMit.</string>
+    <string name="vs_microphone_sub">Vieraan sovellukset tallentavat puhelimen mikrofonista (ääninauhuri, muistiinpanot). Vaatii luvan ja järjestelmän täyden uudelleenkäynnistyksen. Tallennus pysähtyy, kun NeoEmu siirtyy taustalle; avaa vieraan nauhurisovellus uudelleen. Vain 4.x-ROMit.</string>
     <string name="microphone_permission_denied">Mikrofonilupa evätty. Vieraan sovellukset tallentavat hiljaisuutta; anna lupa Androidin sovellusasetuksissa ja käynnistä järjestelmä kokonaan uudelleen yrittääksesi uudestaan.</string>
     <string name="vs_sim_title">SIM-kortit</string>
     <string name="vs_sim_present">SIM-kortti asennettu</string>

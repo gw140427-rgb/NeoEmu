@@ -92,7 +92,7 @@
     <string name="as_orig_sub">ผู้สร้างอีมูเลเตอร์ Desire HD และ One M7 ซึ่งเป็นต้นกำเนิดของโปรเจกต์นี้</string>
     <string name="as_github">ซอร์สโค้ดบน GitHub</string>
     <string name="as_version">เวอร์ชัน %1$s</string>
-    <string name="as_about">AEmulator Plus รันเฟิร์มแวร์ Android รุ่นคลาสสิกบนโทรศัพท์ยุคใหม่ ฟรีและโอเพนซอร์ส</string>
+    <string name="as_about">NeoEmu รันเฟิร์มแวร์ Android รุ่นคลาสสิกบนโทรศัพท์ยุคใหม่ ฟรีและโอเพนซอร์ส</string>
     <string name="vs_memory_mode">การจัดการหน่วยความจำ</string>
     <string name="vs_memory_light">เบา</string>
     <string name="vs_memory_medium">ปานกลาง</string>
@@ -245,9 +245,9 @@
     <string name="update_download_error">ดาวน์โหลดไม่สำเร็จ: %1$s</string>
     <string name="update_open_github">ดูบน GitHub</string>
     <string name="vs_camera">กล้องของโฮสต์ (ทดลอง)</string>
-    <string name="vs_camera_sub">รอม HAL1: พรีวิวและภาพถ่าย 640×480 กล้องหลัง/หน้า ต้องได้รับสิทธิ์และรีสตาร์ท VM ทั้งหมด กล้องจะปิดเมื่อ AEmulator Plus ทำงานเบื้องหลัง; เปิดแอปกล้องของเกสต์อีกครั้ง วิดีโอบันทึกที่ 640×480</string>
+    <string name="vs_camera_sub">รอม HAL1: พรีวิวและภาพถ่าย 640×480 กล้องหลัง/หน้า ต้องได้รับสิทธิ์และรีสตาร์ท VM ทั้งหมด กล้องจะปิดเมื่อ NeoEmu ทำงานเบื้องหลัง; เปิดแอปกล้องของเกสต์อีกครั้ง วิดีโอบันทึกที่ 640×480</string>
     <string name="vs_microphone">ไมโครโฟนของโฮสต์ (ทดลอง)</string>
-    <string name="vs_microphone_sub">แอปของเกสต์บันทึกเสียงจากไมโครโฟนของโทรศัพท์ (เครื่องบันทึกเสียง, โน้ต) ต้องได้รับสิทธิ์และรีสตาร์ท VM ทั้งหมด การบันทึกจะหยุดเมื่อ AEmulator Plus ทำงานเบื้องหลัง; เปิดแอปบันทึกเสียงของเกสต์อีกครั้ง เฉพาะรอม 4.x</string>
+    <string name="vs_microphone_sub">แอปของเกสต์บันทึกเสียงจากไมโครโฟนของโทรศัพท์ (เครื่องบันทึกเสียง, โน้ต) ต้องได้รับสิทธิ์และรีสตาร์ท VM ทั้งหมด การบันทึกจะหยุดเมื่อ NeoEmu ทำงานเบื้องหลัง; เปิดแอปบันทึกเสียงของเกสต์อีกครั้ง เฉพาะรอม 4.x</string>
     <string name="microphone_permission_denied">ไม่ได้รับสิทธิ์ไมโครโฟน แอปของเกสต์จะบันทึกได้แต่เสียงเงียบ; ให้สิทธิ์ในการตั้งค่าแอปของ Android แล้วรีสตาร์ท VM ทั้งหมดเพื่อลองอีกครั้ง</string>
     <string name="vs_sim_title">ซิมการ์ด</string>
     <string name="vs_sim_present">ใส่ซิมการ์ดแล้ว</string>

@@ -92,7 +92,7 @@
     <string name="as_orig_sub">Criador dos emuladores de Desire HD e One M7 dos quais o projeto surgiu</string>
     <string name="as_github">Código-fonte no GitHub</string>
     <string name="as_version">Versão %1$s</string>
-    <string name="as_about">O AEmulator Plus roda firmwares clássicos do Android em celulares modernos. Gratuito e de código aberto.</string>
+    <string name="as_about">O NeoEmu roda firmwares clássicos do Android em celulares modernos. Gratuito e de código aberto.</string>
     <string name="vs_memory_mode">Gerenciamento de memória</string>
     <string name="vs_memory_light">Leve</string>
     <string name="vs_memory_medium">Média</string>
@@ -222,9 +222,9 @@
     <string name="update_download_error">Falha no download: %1$s</string>
     <string name="update_open_github">Ver no GitHub</string>
     <string name="vs_camera">Câmera do host (experimental)</string>
-    <string name="vs_camera_sub">ROMs HAL1: prévia e fotos de 640×480, câmera traseira/frontal. Requer permissão e uma reinicialização completa da VM. A câmera fecha quando o AEmulator Plus vai para segundo plano; abra de novo o app de câmera do convidado. Os vídeos são gravados em 640×480.</string>
+    <string name="vs_camera_sub">ROMs HAL1: prévia e fotos de 640×480, câmera traseira/frontal. Requer permissão e uma reinicialização completa da VM. A câmera fecha quando o NeoEmu vai para segundo plano; abra de novo o app de câmera do convidado. Os vídeos são gravados em 640×480.</string>
     <string name="vs_microphone">Microfone do host (experimental)</string>
-    <string name="vs_microphone_sub">Apps convidados gravam com o microfone do telefone (gravador, notas). Requer permissão e uma reinicialização completa da VM. A gravação para quando o AEmulator Plus vai para segundo plano; abra de novo o app de gravação do convidado. Só ROMs 4.x.</string>
+    <string name="vs_microphone_sub">Apps convidados gravam com o microfone do telefone (gravador, notas). Requer permissão e uma reinicialização completa da VM. A gravação para quando o NeoEmu vai para segundo plano; abra de novo o app de gravação do convidado. Só ROMs 4.x.</string>
     <string name="microphone_permission_denied">Permissão de microfone negada. Os apps convidados vão gravar silêncio; conceda a permissão nas configurações do app no Android e reinicie completamente a VM para tentar de novo.</string>
     <string name="vs_sim_title">Chips SIM</string>
     <string name="vs_sim_present">Chip SIM inserido</string>

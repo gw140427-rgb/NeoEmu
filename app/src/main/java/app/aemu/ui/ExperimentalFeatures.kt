@@ -1,4 +1,5 @@
 /* Modified for AEmulator Plus, 2026-10-04: app title. GPL-3.0; see NOTICE.md.
+ * Modified for NeoEmu, 2026-12-11: the title is the app's own name (the About card) - see res/values/strings.xml app_name.
  * The experimental-features lock (42 taps on the title) was removed: those features are always available. */
 package app.aemu.ui
 
@@ -10,5 +11,5 @@ import androidx.compose.ui.text.TextStyle
 
 @Composable
 fun SunsetTitle(style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified) {
-    Text("AEmulator Plus", style = style, color = color)
+    Text("NeoEmu", style = style, color = color)
 }
