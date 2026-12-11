@@ -444,6 +444,14 @@ class Importer(
                     else -> {}
                 }
             }
+        } catch (t: Throwable) {
+            // Added for NeoEmu (2026-12-10): the message a broken firmware stops with ("EROFS: broken directory", "Not a FAT
+            // volume", ...) never named the file it came from, and the counter only ever showed that one line: a package of
+            // twenty members gave no way to tell which one the importer choked on. The import screen shows this log, so the
+            // entry is named there before the exception goes on to become the error text.
+            if (!cancelled && t.message != "cancelled")
+                log("import failed: ${s.name} (${p.part.kind.name.lowercase()}): ${t.message ?: t.javaClass.simpleName}")
+            throw t
         } finally { keepStockImage = false }
     }
 
