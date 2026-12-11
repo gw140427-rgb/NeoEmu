@@ -174,7 +174,10 @@ internal object PartitionChoice {
             else Analyzer.effectiveApi(sdk, codename, release).toString()
         // Android 16 QPR2 and later: a minor SDK number ("36.1"); the property is missing, or 0, on a major release
         val minor = if (system) first("ro.build.version.sdk_minor")?.toIntOrNull()?.takeIf { it > 0 } else null
-        val apiText = if (api != null && minor != null) "$api.$minor" else api
+        // NeoEmu (2026-12-11): the minor number belongs to the sdk the build reports. A preview that [Analyzer.effectiveApi]
+        // lifted to the coming release (an Android 18 beta says sdk 37.2 and codename Daifuku) is shown as that release
+        // (38) without the minor of 37, which would read as "38.2".
+        val apiText = if (api != null && minor != null && api == sdk?.toString()) "$api.$minor" else api
 
         val buildKeys = if (system) arrayOf("ro.build.id", "ro.system.build.id", "ro.build.display.id")
             else arrayOf("ro.$group.build.id", "ro.build.id", "ro.build.display.id")

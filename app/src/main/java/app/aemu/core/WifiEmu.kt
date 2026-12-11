@@ -53,13 +53,14 @@ object WifiEmu {
     const val GINGERBREAD_MAX_API = 10
 
     /**
-     * Android 8.0 - 17 (API 26 - 37), which run on the 64-bit engine ([Engine.N64]). The same service answers WifiManager there
+     * Android 8.0 - 18 (API 26 - 38), which run on the 64-bit engine ([Engine.N64]). The same service answers WifiManager there
      * (the guest's own IWifiManager is read at start-up, see guest-wifi WifiService) and registers the connection as a Wi-Fi
      * network with ConnectivityService; when the guest refuses it as a Wi-Fi network it registers the Ethernet placeholder
      * instead, so the guest keeps its internet either way.
      */
     const val TREBLE_MIN_API = 26
-    const val TREBLE_MAX_API = 37
+    /** the newest release served: Android 18 (API 38) - the guest's own IWifiManager keeps the shape of 17, see [AndroidRelease] */
+    const val TREBLE_MAX_API = AndroidRelease.NEWEST_API
 
     /** Firmware of 4.0 - 7.1 that runs on the 64-bit engine (arm64 or x86-64 builds) gets the same service. */
     const val N64_MIN_API = 14
