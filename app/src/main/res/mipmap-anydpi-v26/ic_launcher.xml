@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Modified for NeoEmu, 2026-12-11: the NeoEmu mark (screen frame + N) over its own background; the foreground is a
+     vector, so the PNGs of the AEmulator Plus icon (mipmap-*/ic_launcher_fg.png) are no longer read. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_bg" />
-    <foreground android:drawable="@mipmap/ic_launcher_fg" />
-    <monochrome android:drawable="@mipmap/ic_launcher_fg" />
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>

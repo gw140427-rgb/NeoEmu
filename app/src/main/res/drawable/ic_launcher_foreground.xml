@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NeoEmu, 2026-12-11: the launcher icon's foreground - a screen frame with the N of NeoEmu in it. Kept inside the
+     adaptive icon's safe zone (26..82 of 108) so no mask cuts it. The same shape is the app's logo (ic_neomu_logo). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- the screen frame -->
+    <path
+        android:pathData="M34,30 h40 a8,8 0 0 1 8,8 v32 a8,8 0 0 1 -8,8 h-40 a8,8 0 0 1 -8,-8 v-32 a8,8 0 0 1 8,-8 z"
+        android:fillColor="#00000000"
+        android:strokeColor="#B3E6FFFA"
+        android:strokeWidth="4" />
+    <!-- N -->
+    <path
+        android:pathData="M40,72 V40 h5 l17,22 V40 h5 v32 h-5 L45,50 v22 z"
+        android:fillColor="#FFE6FFFA" />
+</vector>

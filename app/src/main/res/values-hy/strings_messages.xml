@@ -212,7 +212,7 @@
     <string name="lib3d_spec_model">Մոդել</string>
     <string name="as_upstream_row">Սկզբնաղբյուր (upstream)՝ %1$s</string>
     <string name="as_original_row">Սկզբնական՝ %1$s</string>
-    <string name="sms_default_body">Բարև AEmulator Plus-ից</string>
+    <string name="sms_default_body">Բարև NeoEmu-ից</string>
     <string name="theme_original">Սկզբնական</string>
     <string name="theme_sunset">Մայրամուտ</string>
     <string name="sim_country_emulator">Էմուլյատոր</string>

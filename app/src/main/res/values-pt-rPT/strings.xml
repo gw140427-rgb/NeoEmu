@@ -92,7 +92,7 @@
     <string name="as_orig_sub">Criador dos emuladores do Desire HD e do One M7 que deram origem ao projeto</string>
     <string name="as_github">Código-fonte no GitHub</string>
     <string name="as_version">Versão %1$s</string>
-    <string name="as_about">O AEmulator Plus executa firmwares clássicos do Android em telemóveis modernos. Gratuito e de código aberto.</string>
+    <string name="as_about">O NeoEmu executa firmwares clássicos do Android em telemóveis modernos. Gratuito e de código aberto.</string>
     <string name="vs_memory_mode">Gestão de memória</string>
     <string name="vs_memory_light">Ligeira</string>
     <string name="vs_memory_medium">Média</string>
@@ -223,10 +223,10 @@
     <string name="update_download_error">A transferência falhou: %1$s</string>
     <string name="update_open_github">Ver no GitHub</string>
     <string name="vs_camera">Câmara do anfitrião (experimental)</string>
-    <string name="vs_camera_sub">ROMs HAL1: pré-visualização e fotografias a 640×480, câmara traseira/frontal. Requer autorização e um reinício completo da VM. A câmara fecha quando o AEmulator Plus passa para segundo plano; volte a abrir a aplicação de câmara do convidado. Os vídeos são gravados a 640×480.</string>
+    <string name="vs_camera_sub">ROMs HAL1: pré-visualização e fotografias a 640×480, câmara traseira/frontal. Requer autorização e um reinício completo da VM. A câmara fecha quando o NeoEmu passa para segundo plano; volte a abrir a aplicação de câmara do convidado. Os vídeos são gravados a 640×480.</string>
     <string name="camera_permission_denied">Autorização da câmara recusada. A ROM vai arrancar sem acesso à câmara do anfitrião; conceda a autorização nas definições da aplicação no Android e reinicie completamente a VM para tentar novamente.</string>
     <string name="vs_microphone">Microfone do anfitrião (experimental)</string>
-    <string name="vs_microphone_sub">As aplicações convidadas gravam com o microfone do telemóvel (gravador, notas). Requer autorização e um reinício completo da VM. A gravação pára quando o AEmulator Plus passa para segundo plano; volte a abrir a aplicação de gravação do convidado. Só ROMs 4.x.</string>
+    <string name="vs_microphone_sub">As aplicações convidadas gravam com o microfone do telemóvel (gravador, notas). Requer autorização e um reinício completo da VM. A gravação pára quando o NeoEmu passa para segundo plano; volte a abrir a aplicação de gravação do convidado. Só ROMs 4.x.</string>
     <string name="microphone_permission_denied">Autorização do microfone recusada. As aplicações convidadas vão gravar silêncio; conceda a autorização nas definições da aplicação no Android e reinicie completamente a VM para tentar novamente.</string>
     <string name="vs_skip_setup">Saltar o assistente de configuração</string>
     <string name="vs_skip_setup_sub">Marca a configuração como concluída e desativa as aplicações de configuração reconhecidas no próximo arranque completo. Desativar não anula uma configuração já concluída. O suporte pode variar consoante o fabricante.</string>

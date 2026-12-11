@@ -92,7 +92,7 @@
     <string name="as_orig_sub">Творець емуляторів Desire HD та One M7, з яких виріс проєкт</string>
     <string name="as_github">Вихідний код на GitHub</string>
     <string name="as_version">Версія %1$s</string>
-    <string name="as_about">AEmulator Plus запускає старі прошивки Android на сучасних телефонах. Безкоштовно й з відкритим кодом.</string>
+    <string name="as_about">NeoEmu запускає старі прошивки Android на сучасних телефонах. Безкоштовно й з відкритим кодом.</string>
     <string name="vs_memory_mode">Керування пам’яттю</string>
     <string name="vs_memory_light">Легке</string>
     <string name="vs_memory_medium">Середнє</string>
@@ -226,9 +226,9 @@
     <string name="update_download_error">Помилка завантаження: %1$s</string>
     <string name="update_open_github">Відкрити на GitHub</string>
     <string name="vs_camera">Камера хоста (експериментально)</string>
-    <string name="vs_camera_sub">ROM із HAL1: перегляд і фото 640×480, задня/передня камера. Потрібні дозвіл і повний перезапуск ВМ. Камера закривається, коли AEmulator Plus переходить у фон; відкрийте застосунок камери гостя знову. Відеозапису немає.</string>
+    <string name="vs_camera_sub">ROM із HAL1: перегляд і фото 640×480, задня/передня камера. Потрібні дозвіл і повний перезапуск ВМ. Камера закривається, коли NeoEmu переходить у фон; відкрийте застосунок камери гостя знову. Відеозапису немає.</string>
     <string name="vs_microphone">Мікрофон хоста (експериментально)</string>
-    <string name="vs_microphone_sub">Застосунки гостя записують із мікрофона телефона (диктофон, нотатки). Потрібні дозвіл і повний перезапуск ВМ. Запис зупиняється, коли AEmulator Plus переходить у фон; відкрийте застосунок запису гостя знову. Лише ROM 4.x.</string>
+    <string name="vs_microphone_sub">Застосунки гостя записують із мікрофона телефона (диктофон, нотатки). Потрібні дозвіл і повний перезапуск ВМ. Запис зупиняється, коли NeoEmu переходить у фон; відкрийте застосунок запису гостя знову. Лише ROM 4.x.</string>
     <string name="microphone_permission_denied">Дозвіл на мікрофон відхилено. Застосунки гостя записуватимуть тишу; надайте дозвіл у налаштуваннях застосунку Android і повністю перезапустіть ВМ.</string>
     <string name="camera_permission_denied">Дозвіл на камеру відхилено. ROM завантажиться без доступу до камери хоста; надайте дозвіл у налаштуваннях застосунку Android і повністю перезапустіть ВМ, щоб спробувати знову.</string>
     <string name="vs_skip_setup">Пропустити майстер налаштування</string>

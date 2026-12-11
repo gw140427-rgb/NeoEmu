@@ -92,7 +92,7 @@
     <string name="as_orig_sub">Desire HD اور One M7 ایمولیٹرز کے خالق، جن سے یہ پروجیکٹ وجود میں آیا</string>
     <string name="as_github">GitHub پر سورس کوڈ</string>
     <string name="as_version">ورژن %1$s</string>
-    <string name="as_about">AEmulator Plus جدید فونز پر کلاسک Android فرم ویئر چلاتا ہے۔ مفت اور اوپن سورس۔</string>
+    <string name="as_about">NeoEmu جدید فونز پر کلاسک Android فرم ویئر چلاتا ہے۔ مفت اور اوپن سورس۔</string>
     <string name="vs_memory_mode">میموری کا انتظام</string>
     <string name="vs_memory_light">ہلکا</string>
     <string name="vs_memory_medium">درمیانہ</string>
@@ -245,9 +245,9 @@
     <string name="update_download_error">ڈاؤن لوڈ ناکام: %1$s</string>
     <string name="update_open_github">GitHub پر دیکھیں</string>
     <string name="vs_camera">ہوسٹ کیمرہ (تجرباتی)</string>
-    <string name="vs_camera_sub">HAL1 ROMs: 640×480 پری ویو اور تصاویر، پچھلا/اگلا کیمرہ۔ اجازت اور VM کا مکمل ری اسٹارٹ درکار ہے۔ AEmulator Plus کے بیک گراؤنڈ میں جانے پر کیمرہ بند ہو جاتا ہے؛ گیسٹ کیمرہ ایپ دوبارہ کھولیں۔ ویڈیو 640×480 پر ریکارڈ ہوتی ہے۔</string>
+    <string name="vs_camera_sub">HAL1 ROMs: 640×480 پری ویو اور تصاویر، پچھلا/اگلا کیمرہ۔ اجازت اور VM کا مکمل ری اسٹارٹ درکار ہے۔ NeoEmu کے بیک گراؤنڈ میں جانے پر کیمرہ بند ہو جاتا ہے؛ گیسٹ کیمرہ ایپ دوبارہ کھولیں۔ ویڈیو 640×480 پر ریکارڈ ہوتی ہے۔</string>
     <string name="vs_microphone">ہوسٹ مائیکروفون (تجرباتی)</string>
-    <string name="vs_microphone_sub">گیسٹ ایپس فون کے مائیکروفون سے ریکارڈ کرتی ہیں (وائس ریکارڈر، نوٹس)۔ اجازت اور VM کا مکمل ری اسٹارٹ درکار ہے۔ AEmulator Plus کے بیک گراؤنڈ میں جانے پر ریکارڈنگ رک جاتی ہے؛ گیسٹ ریکارڈر ایپ دوبارہ کھولیں۔ صرف 4.x ROMs۔</string>
+    <string name="vs_microphone_sub">گیسٹ ایپس فون کے مائیکروفون سے ریکارڈ کرتی ہیں (وائس ریکارڈر، نوٹس)۔ اجازت اور VM کا مکمل ری اسٹارٹ درکار ہے۔ NeoEmu کے بیک گراؤنڈ میں جانے پر ریکارڈنگ رک جاتی ہے؛ گیسٹ ریکارڈر ایپ دوبارہ کھولیں۔ صرف 4.x ROMs۔</string>
     <string name="microphone_permission_denied">مائیکروفون کی اجازت مسترد کر دی گئی۔ گیسٹ ایپس خاموشی ریکارڈ کریں گی؛ Android ایپ کی ترتیبات میں اجازت دیں اور دوبارہ کوشش کے لیے VM کو مکمل طور پر ری اسٹارٹ کریں۔</string>
     <string name="vs_sim_title">سم کارڈز</string>
     <string name="vs_sim_present">سم کارڈ لگا ہوا ہے</string>

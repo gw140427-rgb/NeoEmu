@@ -92,7 +92,7 @@
     <string name="as_orig_sub">Gumawa ng mga emulator ng Desire HD at One M7 na pinagmulan ng proyektong ito</string>
     <string name="as_github">Source code sa GitHub</string>
     <string name="as_version">Bersyon %1$s</string>
-    <string name="as_about">Pinapatakbo ng AEmulator Plus ang mga klasikong Android firmware sa mga modernong telepono. Libre at open source.</string>
+    <string name="as_about">Pinapatakbo ng NeoEmu ang mga klasikong Android firmware sa mga modernong telepono. Libre at open source.</string>
     <string name="vs_memory_mode">Pamamahala ng memory</string>
     <string name="vs_memory_light">Magaan</string>
     <string name="vs_memory_medium">Katamtaman</string>
@@ -245,9 +245,9 @@
     <string name="update_download_error">Nabigo ang pag-download: %1$s</string>
     <string name="update_open_github">Tingnan sa GitHub</string>
     <string name="vs_camera">Camera ng host (eksperimental)</string>
-    <string name="vs_camera_sub">Mga HAL1 ROM: 640×480 na preview at mga larawan, likod/harap na camera. Kailangan ng pahintulot at buong pag-restart ng VM. Nagsasara ang camera kapag nasa background ang AEmulator Plus; buksan muli ang camera app ng guest. Nire-record ang video sa 640×480.</string>
+    <string name="vs_camera_sub">Mga HAL1 ROM: 640×480 na preview at mga larawan, likod/harap na camera. Kailangan ng pahintulot at buong pag-restart ng VM. Nagsasara ang camera kapag nasa background ang NeoEmu; buksan muli ang camera app ng guest. Nire-record ang video sa 640×480.</string>
     <string name="vs_microphone">Mikropono ng host (eksperimental)</string>
-    <string name="vs_microphone_sub">Nagre-record ang mga app ng guest mula sa mikropono ng telepono (voice recorder, mga tala). Kailangan ng pahintulot at buong pag-restart ng VM. Humihinto ang pagre-record kapag nasa background ang AEmulator Plus; buksan muli ang recorder app ng guest. Mga 4.x ROM lang.</string>
+    <string name="vs_microphone_sub">Nagre-record ang mga app ng guest mula sa mikropono ng telepono (voice recorder, mga tala). Kailangan ng pahintulot at buong pag-restart ng VM. Humihinto ang pagre-record kapag nasa background ang NeoEmu; buksan muli ang recorder app ng guest. Mga 4.x ROM lang.</string>
     <string name="microphone_permission_denied">Tinanggihan ang pahintulot sa mikropono. Katahimikan ang marerekord ng mga app ng guest; bigyan ng pahintulot sa mga setting ng Android app at ganap na i-restart ang VM para subukan muli.</string>
     <string name="vs_sim_title">Mga SIM card</string>
     <string name="vs_sim_present">Nakalagay ang SIM card</string>

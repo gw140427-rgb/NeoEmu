@@ -109,7 +109,7 @@
     <string name="as_orig_sub">Бул долбоор өсүп чыккан Desire HD жана One M7 эмуляторлорунун автору</string>
     <string name="as_github">GitHub’дагы булак коду</string>
     <string name="as_version">Версия %1$s</string>
-    <string name="as_about">AEmulator Plus классикалык Android прошивкаларын заманбап телефондордо иштетет. Акысыз жана ачык булактуу.</string>
+    <string name="as_about">NeoEmu классикалык Android прошивкаларын заманбап телефондордо иштетет. Акысыз жана ачык булактуу.</string>
     <string name="log_copy">Көчүрүү</string>
     <string name="log_export">.log экспорттоо</string>
     <string name="log_copied">Алмашуу буферине көчүрүлдү</string>
@@ -256,9 +256,9 @@
     <string name="update_download_error">Жүктөп алуу ишке ашкан жок: %1$s</string>
     <string name="update_open_github">GitHub’да көрүү</string>
     <string name="vs_camera">Хост камерасы (эксперименталдык)</string>
-    <string name="vs_camera_sub">HAL1 ROMдор: 640×480 алдын ала көрүү жана сүрөттөр, арткы/алдыңкы камера. Уруксат жана VMди толугу менен кайра иштетүү талап кылынат. AEmulator Plus фондо калганда камера жабылат; конок камера колдонмосун кайра ачыңыз. Видео 640×480 форматында жазылат.</string>
+    <string name="vs_camera_sub">HAL1 ROMдор: 640×480 алдын ала көрүү жана сүрөттөр, арткы/алдыңкы камера. Уруксат жана VMди толугу менен кайра иштетүү талап кылынат. NeoEmu фондо калганда камера жабылат; конок камера колдонмосун кайра ачыңыз. Видео 640×480 форматында жазылат.</string>
     <string name="vs_microphone">Хост микрофону (эксперименталдык)</string>
-    <string name="vs_microphone_sub">Конок колдонмолор телефондун микрофонунан жазат (үн жазгыч, эскертмелер). Уруксат жана VMди толугу менен кайра иштетүү талап кылынат. AEmulator Plus фондо калганда жазуу токтойт; конок жазгыч колдонмосун кайра ачыңыз. Тек гана 4.x ROMдор үчүн.</string>
+    <string name="vs_microphone_sub">Конок колдонмолор телефондун микрофонунан жазат (үн жазгыч, эскертмелер). Уруксат жана VMди толугу менен кайра иштетүү талап кылынат. NeoEmu фондо калганда жазуу токтойт; конок жазгыч колдонмосун кайра ачыңыз. Тек гана 4.x ROMдор үчүн.</string>
     <string name="microphone_permission_denied">Микрофонго уруксат четке кагылды. Конок колдонмолор тынчтыкты жазат; Android колдонмо жөндөөлөрүндө уруксат берип, кайра аракет кылуу үчүн VMди толугу менен кайра иштетиңиз.</string>
     <string name="vs_sim_title">SIM-карталар</string>
     <string name="vs_sim_present">SIM-карта салынган</string>

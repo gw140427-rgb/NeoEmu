@@ -92,7 +92,7 @@
     <string name="as_orig_sub">Desire HD 與 One M7 模擬器的作者，本專案即由此發展而來</string>
     <string name="as_github">GitHub 上的原始碼</string>
     <string name="as_version">版本 %1$s</string>
-    <string name="as_about">AEmulator Plus 可在現代手機上執行經典 Android 韌體。免費且開放原始碼。</string>
+    <string name="as_about">NeoEmu 可在現代手機上執行經典 Android 韌體。免費且開放原始碼。</string>
     <string name="vs_memory_mode">記憶體管理</string>
     <string name="vs_memory_light">輕度</string>
     <string name="vs_memory_medium">中度</string>
@@ -245,9 +245,9 @@
     <string name="update_download_error">下載失敗：%1$s</string>
     <string name="update_open_github">在 GitHub 上檢視</string>
     <string name="vs_camera">主機相機（實驗性）</string>
-    <string name="vs_camera_sub">HAL1 ROM：640×480 預覽與相片，支援後置/前置相機。需要權限並完整重新啟動虛擬機器。AEmulator Plus 轉到背景時相機會關閉；請重新開啟客體的相機應用程式。影片以 640×480 錄製。</string>
+    <string name="vs_camera_sub">HAL1 ROM：640×480 預覽與相片，支援後置/前置相機。需要權限並完整重新啟動虛擬機器。NeoEmu 轉到背景時相機會關閉；請重新開啟客體的相機應用程式。影片以 640×480 錄製。</string>
     <string name="vs_microphone">主機麥克風（實驗性）</string>
-    <string name="vs_microphone_sub">客體應用程式使用手機麥克風錄音（錄音機、筆記）。需要權限並完整重新啟動虛擬機器。AEmulator Plus 轉到背景時錄音會停止；請重新開啟客體的錄音應用程式。僅支援 4.x ROM。</string>
+    <string name="vs_microphone_sub">客體應用程式使用手機麥克風錄音（錄音機、筆記）。需要權限並完整重新啟動虛擬機器。NeoEmu 轉到背景時錄音會停止；請重新開啟客體的錄音應用程式。僅支援 4.x ROM。</string>
     <string name="microphone_permission_denied">麥克風權限遭拒。客體應用程式將錄到靜音；請在 Android 應用程式設定中授予權限，並完整重新啟動虛擬機器後重試。</string>
     <string name="vs_sim_title">SIM 卡</string>
     <string name="vs_sim_present">已插入 SIM 卡</string>

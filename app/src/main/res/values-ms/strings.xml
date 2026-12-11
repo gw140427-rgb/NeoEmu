@@ -92,7 +92,7 @@
     <string name="as_orig_sub">Pencipta emulator Desire HD dan One M7 yang menjadi asas projek ini</string>
     <string name="as_github">Kod sumber di GitHub</string>
     <string name="as_version">Versi %1$s</string>
-    <string name="as_about">AEmulator Plus menjalankan perisian tegar Android klasik pada telefon moden. Percuma dan sumber terbuka.</string>
+    <string name="as_about">NeoEmu menjalankan perisian tegar Android klasik pada telefon moden. Percuma dan sumber terbuka.</string>
     <string name="vs_memory_mode">Pengurusan memori</string>
     <string name="vs_memory_light">Ringan</string>
     <string name="vs_memory_medium">Sederhana</string>
@@ -245,9 +245,9 @@
     <string name="update_download_error">Muat turun gagal: %1$s</string>
     <string name="update_open_github">Lihat di GitHub</string>
     <string name="vs_camera">Kamera hos (eksperimen)</string>
-    <string name="vs_camera_sub">ROM HAL1: pratonton dan foto 640×480, kamera belakang/depan. Memerlukan kebenaran dan mulakan semula VM sepenuhnya. Kamera ditutup apabila AEmulator Plus berada di latar belakang; buka semula aplikasi kamera tetamu. Video dirakam pada 640×480.</string>
+    <string name="vs_camera_sub">ROM HAL1: pratonton dan foto 640×480, kamera belakang/depan. Memerlukan kebenaran dan mulakan semula VM sepenuhnya. Kamera ditutup apabila NeoEmu berada di latar belakang; buka semula aplikasi kamera tetamu. Video dirakam pada 640×480.</string>
     <string name="vs_microphone">Mikrofon hos (eksperimen)</string>
-    <string name="vs_microphone_sub">Aplikasi tetamu merakam daripada mikrofon telefon (perakam suara, nota). Memerlukan kebenaran dan mulakan semula VM sepenuhnya. Rakaman berhenti apabila AEmulator Plus berada di latar belakang; buka semula aplikasi perakam tetamu. ROM 4.x sahaja.</string>
+    <string name="vs_microphone_sub">Aplikasi tetamu merakam daripada mikrofon telefon (perakam suara, nota). Memerlukan kebenaran dan mulakan semula VM sepenuhnya. Rakaman berhenti apabila NeoEmu berada di latar belakang; buka semula aplikasi perakam tetamu. ROM 4.x sahaja.</string>
     <string name="microphone_permission_denied">Kebenaran mikrofon ditolak. Aplikasi tetamu akan merakam senyap; berikan kebenaran dalam tetapan aplikasi Android dan mulakan semula VM sepenuhnya untuk mencuba lagi.</string>
     <string name="vs_sim_title">Kad SIM</string>
     <string name="vs_sim_present">Kad SIM dimasukkan</string>

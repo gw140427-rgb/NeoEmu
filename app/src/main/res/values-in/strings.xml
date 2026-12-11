@@ -92,7 +92,7 @@
     <string name="as_orig_sub">Pencipta emulator Desire HD dan One M7 yang menjadi awal proyek ini</string>
     <string name="as_github">Kode sumber di GitHub</string>
     <string name="as_version">Versi %1$s</string>
-    <string name="as_about">AEmulator Plus menjalankan firmware Android klasik di ponsel modern. Gratis dan sumber terbuka.</string>
+    <string name="as_about">NeoEmu menjalankan firmware Android klasik di ponsel modern. Gratis dan sumber terbuka.</string>
     <string name="vs_memory_mode">Manajemen memori</string>
     <string name="vs_memory_light">Ringan</string>
     <string name="vs_memory_medium">Sedang</string>
@@ -222,9 +222,9 @@
     <string name="update_download_error">Unduhan gagal: %1$s</string>
     <string name="update_open_github">Lihat di GitHub</string>
     <string name="vs_camera">Kamera host (eksperimental)</string>
-    <string name="vs_camera_sub">ROM HAL1: pratinjau dan foto 640×480, kamera belakang/depan. Memerlukan izin dan restart VM penuh. Kamera menutup saat AEmulator Plus berada di latar belakang; buka lagi aplikasi kamera tamu. Tanpa perekaman video.</string>
+    <string name="vs_camera_sub">ROM HAL1: pratinjau dan foto 640×480, kamera belakang/depan. Memerlukan izin dan restart VM penuh. Kamera menutup saat NeoEmu berada di latar belakang; buka lagi aplikasi kamera tamu. Tanpa perekaman video.</string>
     <string name="vs_microphone">Mikrofon host (eksperimental)</string>
-    <string name="vs_microphone_sub">Aplikasi tamu merekam dari mikrofon ponsel (perekam suara, catatan). Memerlukan izin dan restart VM penuh. Perekaman berhenti saat AEmulator Plus di latar belakang; buka lagi aplikasi perekam tamu. Hanya ROM 4.x.</string>
+    <string name="vs_microphone_sub">Aplikasi tamu merekam dari mikrofon ponsel (perekam suara, catatan). Memerlukan izin dan restart VM penuh. Perekaman berhenti saat NeoEmu di latar belakang; buka lagi aplikasi perekam tamu. Hanya ROM 4.x.</string>
     <string name="microphone_permission_denied">Izin mikrofon ditolak. Aplikasi tamu akan merekam keheningan; berikan izin di pengaturan aplikasi Android dan restart VM sepenuhnya.</string>
     <string name="camera_permission_denied">Izin kamera ditolak. ROM akan boot tanpa akses ke kamera host; berikan izin di pengaturan aplikasi Android dan restart VM sepenuhnya untuk mencoba lagi.</string>
     <string name="vs_skip_setup">Lewati wizard penyiapan</string>

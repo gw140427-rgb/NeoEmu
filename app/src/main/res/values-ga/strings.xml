@@ -108,7 +108,7 @@
     <string name="as_orig_sub">Cruthaitheoir na n-aithriseoirí Desire HD agus One M7 ar fhás an tionscadal seo astu</string>
     <string name="as_github">Cód foinse ar GitHub</string>
     <string name="as_version">Leagan %1$s</string>
-    <string name="as_about">Ritheann AEmulator Plus dochtearraí clasaiceacha Android ar ghuthán nua-aimseartha. Saor in aisce agus foinse oscailte.</string>
+    <string name="as_about">Ritheann NeoEmu dochtearraí clasaiceacha Android ar ghuthán nua-aimseartha. Saor in aisce agus foinse oscailte.</string>
     <string name="log_copy">Cóipeáil</string>
     <string name="log_export">Easpórtáil .log</string>
     <string name="log_copied">Cóipeáilte chuig an ghearrthaisce</string>
@@ -255,9 +255,9 @@
     <string name="update_download_error">Theip ar an íoslódáil: %1$s</string>
     <string name="update_open_github">Féach ar GitHub</string>
     <string name="vs_camera">Ceamara an óstríomhaire (turgnamhach)</string>
-    <string name="vs_camera_sub">ROManna HAL1: réamhamharc agus grianghraif 640×480, ceamara cúil/tosaigh. Teastaíonn cead agus atosú iomlán an mheaisín fhíorúil. Dúntar an ceamara nuair a théann AEmulator Plus sa chúlra; oscail aip ceamara an aoi arís. Taifeadtar físeán ag 640×480.</string>
+    <string name="vs_camera_sub">ROManna HAL1: réamhamharc agus grianghraif 640×480, ceamara cúil/tosaigh. Teastaíonn cead agus atosú iomlán an mheaisín fhíorúil. Dúntar an ceamara nuair a théann NeoEmu sa chúlra; oscail aip ceamara an aoi arís. Taifeadtar físeán ag 640×480.</string>
     <string name="vs_microphone">Micreafón an óstríomhaire (turgnamhach)</string>
-    <string name="vs_microphone_sub">Déanann aipeanna an aoi taifeadadh ó mhicreafón an ghutháin (taifeadán gutha, nótaí). Teastaíonn cead agus atosú iomlán an mheaisín fhíorúil. Stopann an taifeadadh nuair a théann AEmulator Plus sa chúlra; oscail aip taifeadta an aoi arís. ROManna 4.x amháin.</string>
+    <string name="vs_microphone_sub">Déanann aipeanna an aoi taifeadadh ó mhicreafón an ghutháin (taifeadán gutha, nótaí). Teastaíonn cead agus atosú iomlán an mheaisín fhíorúil. Stopann an taifeadadh nuair a théann NeoEmu sa chúlra; oscail aip taifeadta an aoi arís. ROManna 4.x amháin.</string>
     <string name="microphone_permission_denied">Diúltaíodh cead an mhicreafóin. Taifeadfaidh aipeanna an aoi tost; tabhair cead i socruithe aip Android agus atosaigh an meaisín fíorúil go hiomlán le triail eile a bhaint as.</string>
     <string name="vs_sim_title">Cártaí SIM</string>
     <string name="vs_sim_present">Cárta SIM ann</string>

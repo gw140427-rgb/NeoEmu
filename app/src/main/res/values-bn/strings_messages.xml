@@ -210,7 +210,7 @@
     <string name="lib3d_spec_model">মডেল</string>
     <string name="as_upstream_row">আপস্ট্রিম: %1$s</string>
     <string name="as_original_row">মূল: %1$s</string>
-    <string name="sms_default_body">AEmulator Plus থেকে হ্যালো</string>
+    <string name="sms_default_body">NeoEmu থেকে হ্যালো</string>
     <string name="theme_original">মূল</string>
     <string name="theme_sunset">সানসেট</string>
     <string name="sim_country_emulator">এমুলেটর</string>

@@ -210,7 +210,7 @@
     <string name="lib3d_spec_model">Samhail</string>
     <string name="as_upstream_row">Tionscadal bunaidh: %1$s</string>
     <string name="as_original_row">Bunaidh: %1$s</string>
-    <string name="sms_default_body">Dia duit ó AEmulator Plus</string>
+    <string name="sms_default_body">Dia duit ó NeoEmu</string>
     <string name="theme_original">Bunaidh</string>
     <string name="theme_sunset">Luí na Gréine</string>
     <string name="sim_country_emulator">Aithriseoir</string>

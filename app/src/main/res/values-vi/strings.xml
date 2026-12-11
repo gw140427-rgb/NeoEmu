@@ -92,7 +92,7 @@
     <string name="as_orig_sub">Người tạo trình giả lập Desire HD và One M7, nền tảng của dự án</string>
     <string name="as_github">Mã nguồn trên GitHub</string>
     <string name="as_version">Phiên bản %1$s</string>
-    <string name="as_about">AEmulator Plus chạy firmware Android cổ điển trên điện thoại hiện đại. Miễn phí và mã nguồn mở.</string>
+    <string name="as_about">NeoEmu chạy firmware Android cổ điển trên điện thoại hiện đại. Miễn phí và mã nguồn mở.</string>
     <string name="vs_memory_mode">Quản lý bộ nhớ</string>
     <string name="vs_memory_light">Nhẹ</string>
     <string name="vs_memory_medium">Vừa</string>
@@ -222,9 +222,9 @@
     <string name="update_download_error">Tải xuống thất bại: %1$s</string>
     <string name="update_open_github">Xem trên GitHub</string>
     <string name="vs_camera">Camera máy chủ (thử nghiệm)</string>
-    <string name="vs_camera_sub">ROM HAL1: xem trước và ảnh 640×480, camera sau/trước. Cần cấp quyền và khởi động lại hoàn toàn máy ảo. Camera đóng khi AEmulator Plus chạy nền; hãy mở lại ứng dụng camera của máy khách. Không quay video.</string>
+    <string name="vs_camera_sub">ROM HAL1: xem trước và ảnh 640×480, camera sau/trước. Cần cấp quyền và khởi động lại hoàn toàn máy ảo. Camera đóng khi NeoEmu chạy nền; hãy mở lại ứng dụng camera của máy khách. Không quay video.</string>
     <string name="vs_microphone">Micrô của máy chủ (thử nghiệm)</string>
-    <string name="vs_microphone_sub">Ứng dụng khách ghi âm từ micrô điện thoại (ghi âm, ghi chú). Cần cấp quyền và khởi động lại hoàn toàn máy ảo. Ghi âm dừng khi AEmulator Plus chạy nền; hãy mở lại ứng dụng ghi âm của máy khách. Chỉ ROM 4.x.</string>
+    <string name="vs_microphone_sub">Ứng dụng khách ghi âm từ micrô điện thoại (ghi âm, ghi chú). Cần cấp quyền và khởi động lại hoàn toàn máy ảo. Ghi âm dừng khi NeoEmu chạy nền; hãy mở lại ứng dụng ghi âm của máy khách. Chỉ ROM 4.x.</string>
     <string name="microphone_permission_denied">Quyền micrô bị từ chối. Ứng dụng khách sẽ ghi âm thanh im lặng; hãy cấp quyền trong cài đặt ứng dụng Android và khởi động lại hoàn toàn máy ảo.</string>
     <string name="camera_permission_denied">Quyền camera bị từ chối. ROM sẽ khởi động mà không có quyền truy cập camera máy chủ; hãy cấp quyền trong cài đặt ứng dụng Android và khởi động lại hoàn toàn máy ảo để thử lại.</string>
     <string name="vs_skip_setup">Bỏ qua trình hướng dẫn thiết lập</string>

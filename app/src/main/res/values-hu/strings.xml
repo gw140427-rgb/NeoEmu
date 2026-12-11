@@ -109,7 +109,7 @@
     <string name="as_orig_sub">A Desire HD és One M7 emulátorok készítője, amelyekből ez a projekt kinőtt</string>
     <string name="as_github">Forráskód a GitHubon</string>
     <string name="as_version">%1$s verzió</string>
-    <string name="as_about">Az AEmulator Plus klasszikus Android firmware-t futtat modern telefonokon. Ingyenes és nyílt forráskódú.</string>
+    <string name="as_about">Az NeoEmu klasszikus Android firmware-t futtat modern telefonokon. Ingyenes és nyílt forráskódú.</string>
     <string name="log_copy">Másolás</string>
     <string name="log_export">.log exportálása</string>
     <string name="log_copied">A vágólapra másolva</string>
@@ -245,9 +245,9 @@
     <string name="update_download_error">A letöltés sikertelen: %1$s</string>
     <string name="update_open_github">Megtekintés a GitHubon</string>
     <string name="vs_camera">Gazdagép kamerája (kísérleti)</string>
-    <string name="vs_camera_sub">HAL1 ROM-ok: 640×480-as előnézet és fényképek, hátsó/első kamera. Engedélyt és a VM teljes újraindítását igényli. A kamera bezárul, ha az AEmulator Plus a háttérbe kerül; nyissa meg újra a vendég kamera alkalmazást. A videó 640×480-as felbontásban készül.</string>
+    <string name="vs_camera_sub">HAL1 ROM-ok: 640×480-as előnézet és fényképek, hátsó/első kamera. Engedélyt és a VM teljes újraindítását igényli. A kamera bezárul, ha az NeoEmu a háttérbe kerül; nyissa meg újra a vendég kamera alkalmazást. A videó 640×480-as felbontásban készül.</string>
     <string name="vs_microphone">Gazdagép mikrofonja (kísérleti)</string>
-    <string name="vs_microphone_sub">A vendég alkalmazások a telefon mikrofonjáról rögzítenek (hangrögzítő, jegyzetek). Engedélyt és a VM teljes újraindítását igényli. A felvétel leáll, ha az AEmulator Plus a háttérbe kerül; nyissa meg újra a vendég rögzítő alkalmazást. Csak 4.x ROM-ok.</string>
+    <string name="vs_microphone_sub">A vendég alkalmazások a telefon mikrofonjáról rögzítenek (hangrögzítő, jegyzetek). Engedélyt és a VM teljes újraindítását igényli. A felvétel leáll, ha az NeoEmu a háttérbe kerül; nyissa meg újra a vendég rögzítő alkalmazást. Csak 4.x ROM-ok.</string>
     <string name="microphone_permission_denied">A mikrofonengedély megtagadva. A vendég alkalmazások csendet rögzítenek; adja meg az engedélyt az Android alkalmazásbeállításaiban, és indítsa újra teljesen a VM-et az újrapróbálkozáshoz.</string>
     <string name="vs_sim_title">SIM-kártyák</string>
     <string name="vs_sim_present">SIM-kártya behelyezve</string>

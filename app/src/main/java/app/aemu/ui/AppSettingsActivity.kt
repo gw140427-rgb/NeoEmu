@@ -386,7 +386,9 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
 private fun AboutCard() {
     Card(shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.logo), null, Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)))
+            // Modified for NeoEmu, 2026-12-11: the app's own mark (a vector, see drawable/ic_neomu_logo.xml) instead of
+            // the AEmulator Plus logo.png
+            Image(painterResource(R.drawable.ic_neomu_logo), null, Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)))
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 SunsetTitle(style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
