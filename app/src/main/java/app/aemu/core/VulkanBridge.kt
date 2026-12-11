@@ -2,6 +2,7 @@ package app.aemu.core
 
 import android.content.Context
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -120,6 +121,13 @@ object VulkanBridge {
         if (Files.isSymbolicLink(dst.toPath()) || dst.exists()) dst.delete()
         if (tmp.renameTo(dst)) return
         // (a rename cannot cross a file system, and the directory may refuse it: the direct write is the fallback)
+        if (Files.isSymbolicLink(dst.toPath()) || dst.exists()) {
+            // The delete above failed, so the way is not clear: dst.outputStream() would open whatever is still there. A link
+            // would truncate the firmware's own driver (see above), and a file that would not be removed is not ours to
+            // overwrite either. Fail without writing through it, so the caller logs it and no driver is left half written.
+            tmp.delete()
+            throw IOException("cannot replace ${dst.path}: it is still there after the delete and the rename failed")
+        }
         try {
             EngineAssets.open(ctx, asset).use { i -> dst.outputStream().use { o -> i.copyTo(o) } }
             dst.setReadable(true, false); dst.setExecutable(true, false)
