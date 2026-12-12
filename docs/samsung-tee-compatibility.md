@@ -146,3 +146,18 @@ Capture the boot log from before the first `vendor.tzts_daemon` state transition
 ### Current fix status
 
 This new excerpt confirms the original diagnosis but does not yet identify a safe software-Keymaster replacement. No runtime workaround is enabled by this documentation update. A real compatibility change still requires the exact service executable, init declaration, VINTF interface, dependencies, and a compatible software implementation for this API/ABI.
+
+## API 31 software-Keymaster candidate found (2026-12-12)
+
+A repository asset-tree inspection found a complete-looking API 31 64-bit software-Keymaster candidate under `engines/n64-31-own`:
+
+- `android.hardware.keymaster@3.0-service` and its init rc
+- `android.hardware.keymaster@3.0-impl.so`
+- `libkeymaster3device.so`
+- `libkeymaster_messages.so`, `libkeymaster_portable.so`
+- `libsoftkeymasterdevice.so`, `libpuresoftkeymasterdevice.so`
+- The layer's VINTF manifest declares HIDL `android.hardware.keymaster@3.0::IKeymasterDevice/default`.
+
+This is a concrete candidate for a software-only compatibility path on an API 31 guest; it is not merely the 32-bit library family. It is still not safe to activate automatically yet. The imported Samsung image may declare a different Keymaster version or service instance, may depend on vendor-specific framework extensions, and may have Gatekeeper/keystore dependencies that this replacement does not cover. The asset's presence also does not prove that its runtime linker namespace and service registration are compatible with the Samsung vendor tree.
+
+The runtime diagnostic now reports whether all eight expected API 31 candidate assets are present. It remains read-only and does not install or select them. Before enabling an opt-in fallback, validate the candidate service's linked libraries and exported HIDL interface against the API 31 engine build, compare the failing firmware's exact VINTF declaration and service rc, and test keystore operations while explicitly reporting software security level only. The original Samsung files must remain recoverable.
