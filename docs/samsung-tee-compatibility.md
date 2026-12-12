@@ -113,3 +113,36 @@ The investigation branch now calls `diagnoseSamsungTeeKeymaster64()` for 64-bit 
 This is deliberately read-only: it does not move or replace firmware files, disable Keymaster/Gatekeeper, fabricate a TEE response, or enable a software fallback. The log explicitly states that hardware-backed security is not emulated. The purpose is to capture the exact Samsung service names and declarations from the failing image before designing a protocol- and ABI-correct compatibility path.
 
 Validation limitation: this change has been committed to the investigation branch, but it has not yet been built or run against the reported One UI image. It is a diagnostic improvement, not a One UI boot fix.
+
+## Follow-up runtime log (2026-12-12)
+
+A later run on the same Samsung One UI guest produced:
+
+```text
+I servicemanager: 'cpuinfo' died
+W keymaster_tee: Property vendor.tzts_daemon is different from Ready
+W keymaster_tee: Fail to open session
+E keymaster_tee: nwd_tz_open failed
+E skeymaster4dev: can't open connection to trustlet; error: -49
+I skeymaster4dev: skeymaster is not registered yet, try 17
+E keymaster_tee: error: TZ is not opened
+...
+I SurfaceFlinger: SFWD update time=...
+...
+I skeymaster4dev: skeymaster is not registered yet, try 19
+```
+
+Interpretation:
+
+- The repeated `nwd_tz_open failed`, `TZ is not opened`, and trustlet error `-49` confirm that the vendor Keymaster path still cannot establish its secure-world session. This is stronger evidence for an unavailable or incompatible TEE transport/trustlet environment than for a missing generic Android compatibility library.
+- The increasing `try 17` through `try 19` counters show that the SKeymaster client is retrying registration while the TEE session remains unavailable. They do not identify which daemon, device node, or protocol step is the first failure.
+- `'cpuinfo' died` is a separate servicemanager child-service death in this excerpt. There is not enough evidence to connect it causally to the TEE failure.
+- The SurfaceFlinger update line shows that SurfaceFlinger emitted an update at that point; it does not prove that the display pipeline is healthy or that the full UI boot completed.
+
+### Next evidence needed
+
+Capture the boot log from before the first `vendor.tzts_daemon` state transition through the first SKeymaster failure, and include init service start/exit messages for `tzts_daemon` and `skeymaster4dev`. Also capture the diagnostic lines prefixed `keymaster-tee-diag:` from this branch. Do not repeatedly reboot or alter the firmware just to increase the retry counter.
+
+### Current fix status
+
+This new excerpt confirms the original diagnosis but does not yet identify a safe software-Keymaster replacement. No runtime workaround is enabled by this documentation update. A real compatibility change still requires the exact service executable, init declaration, VINTF interface, dependencies, and a compatible software implementation for this API/ABI.
