@@ -28,10 +28,16 @@ object DiagExport {
     fun export(ctx: Context, vm: GuestVm): String {
         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
         val name = "aemu-logs-${vm.img.id.take(24)}-$stamp.zip"
-        val (out, where, finish) = openDownloads(ctx, name)
-        writeZip(ctx, vm, out)
-        finish()
-        return where
+        val target = openDownloads(ctx, name)
+        try { writeZip(ctx, vm, target.out) }
+        catch (t: Throwable) {
+            // a half written zip must not stay where the person looks for it (and a MediaStore row that was never finished
+            // stays IS_PENDING=1, invisible, for ever: it is removed here instead)
+            runCatching { target.abort() }
+            throw t
+        }
+        target.finish()
+        return target.where
     }
 
     /** Modified for AEmulator Plus: the file name the save picker suggests */
@@ -148,7 +154,7 @@ object DiagExport {
         }
     }
 
-    private class Target(val out: OutputStream, val where: String, val finish: () -> Unit) {
+    private class Target(val out: OutputStream, val where: String, val finish: () -> Unit, val abort: () -> Unit = {}) {
         operator fun component1() = out
         operator fun component2() = where
         operator fun component3() = finish
@@ -319,18 +325,20 @@ object DiagExport {
             val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             if (uri != null) {
                 val os = ctx.contentResolver.openOutputStream(uri)
-                if (os != null) return Target(os, "Download/$name") {
+                if (os != null) return Target(os, "Download/$name", {
                     ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-                }
+                }, { ctx.contentResolver.delete(uri, null, null) })
+                // the row was made but its stream was refused: drop it, or it stays pending (invisible) for good
+                runCatching { ctx.contentResolver.delete(uri, null, null) }
             }
         }
         // Android 8/9 (no MediaStore.Downloads) or a failed insert: the public folder if we may write there, else the app's own one
         val pub = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         val f = runCatching { pub.mkdirs(); File(pub, name).also { it.createNewFile() } }.getOrNull()
-        if (f != null && f.canWrite()) return Target(f.outputStream(), f.absolutePath) {}
+        if (f != null && f.canWrite()) return Target(f.outputStream(), f.absolutePath, {}, { f.delete() })
         val app = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir, name)
         app.parentFile?.mkdirs()
-        return Target(app.outputStream(), app.absolutePath) {}
+        return Target(app.outputStream(), app.absolutePath, {}, { app.delete() })
     }
 
     private fun entry(zip: ZipOutputStream, name: String, body: (OutputStream) -> Unit) {

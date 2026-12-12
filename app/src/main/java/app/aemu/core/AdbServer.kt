@@ -338,6 +338,9 @@ class AdbServer(private val vm: GuestVm) {
             if (!readFully(i, h)) break
             val id = String(h, 0, 4, Charsets.ISO_8859_1)
             val len = le(h, 4)
+            // the same rule as for a packet header: a sync argument is a path or a mode, and the length that comes with it is
+            // the client's word. Allocate nothing for a negative or oversized one.
+            if (len < 0 || len > MAX_PACKET) break
             val arg = ByteArray(len).also { if (!readFully(i, it)) return }
             when (id) {
                 "STAT" -> {
@@ -368,6 +371,7 @@ class AdbServer(private val vm: GuestVm) {
                         if (!readFully(i, h)) { fo?.close(); return }
                         val cid = String(h, 0, 4, Charsets.ISO_8859_1); val n = le(h, 4)
                         if (cid == "DATA") {
+                            if (n < 0 || n > MAX_PACKET) { err = "bad chunk length $n"; fo?.close(); break }
                             val chunk = ByteArray(n); if (!readFully(i, chunk)) { fo?.close(); return }
                             if (fo != null && err == null) runCatching { fo.write(chunk) }.onFailure { err = it.message }
                         } else if (cid == "DONE") {
