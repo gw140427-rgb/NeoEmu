@@ -1783,7 +1783,12 @@ class TreeFixer(
                     seen += "$dir/${f.name}"
                     // (8.0: the system's keystore.default.so is the one module there is, and the 8.1 impl does not make its
                     // software keymaster as long as it finds a module; it fails on this one without a word)
-                    if (!f.name.startsWith("keystore.") || (f.name.endsWith(".default.so") && kernel.tag != "26") || isLink(f) || f.name.contains(".mdfpp.")) return@forEach
+                    // Samsung's keystore.mdfpp.so is not kept either: it opens a TEEGRIS TrustZone session
+                    // (libskeymaster*device: "nwd_tz_open failed", "skeymaster is not registered yet, try N"
+                    // for ever) and there is no secure world here. Parked like the other boards' modules, the
+                    // engine impl makes its software keymaster instead (not hardware-backed, and it does not
+                    // claim to be: PureSoft reports the software security level).
+                    if (!f.name.startsWith("keystore.") || (f.name.endsWith(".default.so") && kernel.tag != "26") || isLink(f)) return@forEach
                     val dst = File(root, "system/.aemu-parked/${f.relativeTo(root).path.replace('/', '#')}")
                     dst.parentFile?.mkdirs()
                     if (dst.exists()) dst.delete()
@@ -1792,12 +1797,28 @@ class TreeFixer(
             }
             for (dir in listOf("vendor/lib64/hw", "vendor/lib/hw", "odm/lib64/hw", "odm/lib/hw")) {
                 File(root, dir).listFiles()?.forEach { f ->
+                    // (gatekeeper.mdfpp.so too, for the same reason as keystore.mdfpp.so above: it talks to
+                    // the TEEGRIS trustlet, gatekeeper.default.so answers instead)
                     if (!f.isFile || !f.name.startsWith("gatekeeper.") || !f.name.endsWith(".so") ||
-                        f.name == "gatekeeper.default.so" || "@" in f.name || isLink(f) || f.name.contains(".mdfpp.")) return@forEach
+                        f.name == "gatekeeper.default.so" || "@" in f.name || isLink(f)) return@forEach
                     val dst = File(root, "system/.aemu-parked/${f.relativeTo(root).path.replace('/', '#')}")
                     dst.parentFile?.mkdirs()
                     if (dst.exists()) dst.delete()
                     if (f.renameTo(dst)) { parked++; log("${f.name}: the board's gatekeeper module is set aside (the software one answers)") }
+                }
+            }
+            // Samsung also ships its keymaster host under a suffixed name on some builds
+            // (android.hardware.keymaster@3.0-service.samsung and the like) next to the plain name the engine
+            // installs its software host as. Both would start and race to register IKeymasterDevice/default;
+            // the Samsung one then retries its TrustZone session for ever. The suffixed program goes aside,
+            // the engine's software host is the one that registers.
+            if (isSamsungFirmware()) for (dir in listOf("vendor/bin/hw", "system/vendor/bin/hw", "odm/bin/hw")) {
+                File(root, dir).listFiles()?.forEach { f ->
+                    if ((!f.isFile && !isLink(f)) || !Regex("^android\\.hardware\\.keymaster@[0-9.]+-service\\..+").matches(f.name)) return@forEach
+                    val dst = File(root, "system/.aemu-parked/${f.relativeTo(root).path.replace('/', '#')}")
+                    dst.parentFile?.mkdirs()
+                    if (dst.exists() || isLink(dst)) dst.delete()
+                    if (f.renameTo(dst)) { parked++; log("${f.name}: Samsung's TEE keymaster host is set aside (the engine's software keymaster registers instead)") }
                 }
             }
             log("keymaster: hw modules seen: ${seen.ifEmpty { listOf("none") }.joinToString(", ")}")
@@ -3749,7 +3770,7 @@ class TreeFixer(
         )
         val availableApi31SoftKmAssets = api31SoftKmAssets.filter { EngineAssets.exists(ctx, it) }
         log("keymaster-tee-diag: API31 software-Keymaster candidate assets ${availableApi31SoftKmAssets.size}/${api31SoftKmAssets.size}; candidate only, not activated")
-        log("keymaster-tee-diag: software fallback is not enabled for this 64-bit path; hardware-backed security is not emulated")
+        log("keymaster-tee-diag: Samsung TEE keystore/gatekeeper modules are parked and tzts_daemon is not started; the engine's software keymaster answers (not hardware-backed, no TrustZone is emulated)")
     }
 
     private fun useSoftwareKeymasterOnPure32() {
@@ -5685,7 +5706,7 @@ class TreeFixer(
         val ours = cam.isFile && sameContent(asset, cam)
         // 2.3: the service must not use the bare C symbol; 2.0 - 2.2: it must, and nothing else from the firmware's libcamera
         // (Samsung's QualcommCameraHardware class, libseccameraadaptor) may be needed, or mediaserver dies at link time
-        val wantsC = text?.contains("\u0000openCameraHardware\u0000") ?: !CameraSupport.legacyUsesCSymbol(img.api)
+        val wantsC = text?.contains("^@openCameraHardware^@") ?: !CameraSupport.legacyUsesCSymbol(img.api)
         val fits = text != null && wantsC == CameraSupport.legacyUsesCSymbol(img.api) &&
             !((CameraSupport.legacyUsesCSymbol(img.api) || img.api >= CameraSupport.HONEYCOMB_MIN_API) && (text.contains("_ZN7android22QualcommCameraHardware") ||
                 File(root, "system/lib/libseccameraadaptor.so").isFile))
@@ -6182,7 +6203,7 @@ class TreeFixer(
         // Only for the HAL_* interface of 2.3 (API 9-10): the stub exports nothing else. Samsung's 2.1/2.2 (and 2.3 with
         // libseccameraadaptor) link libcameraservice against the C symbol openCameraHardware, which the stub lacks, so
         // mediaserver dies at link time ("cannot locate 'openCameraHardware'") — those keep their own libcamera.so.
-        // The bare C symbol only: a dynamic-symbol entry is NUL-separated, so "\u0000openCameraHardware\u0000" is the 2.1/2.2 function,
+        // The bare C symbol only: a dynamic-symbol entry is NUL-separated, so "^@openCameraHardware^@" is the 2.1/2.2 function,
         // while 2.3's "HAL_openCameraHardware" (the interface the stub does export) must not count. A plain contains() matched both
         // and kept the stub off every 2.3 firmware (Sony LT15i: mediaserver died in HAL_getNumberOfCameras, "Failed to lookup RPC client").
         fun needsLegacyCameraSymbol(): Boolean = listOf("libcameraservice.so", "libseccameraadaptor.so").any { n ->
@@ -6193,7 +6214,7 @@ class TreeFixer(
             // code 255, restarted 12 times). Such a firmware keeps its own libcamera.so, like the openCameraHardware ones.
             f.isFile && runCatching {
                 val t = String(f.readBytes(), Charsets.ISO_8859_1)
-                t.contains("\u0000openCameraHardware\u0000") || t.contains("_ZN7android22QualcommCameraHardware")
+                t.contains("^@openCameraHardware^@") || t.contains("_ZN7android22QualcommCameraHardware")
             }.getOrDefault(false)
         }
         val stubOk = img.api in 9..10 && !htc && !needsLegacyCameraSymbol()
@@ -7151,8 +7172,10 @@ class TreeFixer(
         val tlcLibs = listOf(
             "libtlc_tz_keystore.so", "libtlc_tz_ccm.so", "libtlc_tima_atn.so",
             "libtlc_tima_pkm.so", "libtlc_tima_tui.so", "libtlc_comm.so",
-            "libtlc_direct_comm.so", "libkeymaster_mdfpp.so", "hw/keystore.mdfpp.so",
-            "hw/gatekeeper.mdfpp.so"
+            "libtlc_direct_comm.so", "libkeymaster_mdfpp.so", "libkeymaster2_mdfpp.so",
+            "libkeymaster3_mdfpp.so", "libkeymaster4_mdfpp.so", "libskeymaster3device.so",
+            "libskeymaster4device.so", "libkeymaster_helper.so", "libkeymaster_helper_vendor.so",
+            "hw/keystore.mdfpp.so", "hw/gatekeeper.mdfpp.so"
         )
         for (dir in listOf("system/lib64", "system/lib", "vendor/lib64", "vendor/lib")) {
             for (libName in tlcLibs) {

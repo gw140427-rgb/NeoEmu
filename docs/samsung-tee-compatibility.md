@@ -1,7 +1,7 @@
 # Samsung One UI / TEE compatibility investigation
 
-Status: investigation and regression-test plan. This document does not claim that Samsung
-TrustZone is emulated or that a One UI boot fix is implemented.
+Status: software-Keymaster compatibility path implemented on this branch, not yet verified on a
+device. Samsung TrustZone is not emulated and no hardware-backed security is claimed.
 
 ## Reproduction reported by a tester
 
@@ -161,3 +161,27 @@ A repository asset-tree inspection found a complete-looking API 31 64-bit softwa
 This is a concrete candidate for a software-only compatibility path on an API 31 guest; it is not merely the 32-bit library family. It is still not safe to activate automatically yet. The imported Samsung image may declare a different Keymaster version or service instance, may depend on vendor-specific framework extensions, and may have Gatekeeper/keystore dependencies that this replacement does not cover. The asset's presence also does not prove that its runtime linker namespace and service registration are compatible with the Samsung vendor tree.
 
 The runtime diagnostic now reports whether all eight expected API 31 candidate assets are present. It remains read-only and does not install or select them. Before enabling an opt-in fallback, validate the candidate service's linked libraries and exported HIDL interface against the API 31 engine build, compare the failing firmware's exact VINTF declaration and service rc, and test keystore operations while explicitly reporting software security level only. The original Samsung files must remain recoverable.
+
+## Software-Keymaster compatibility path (2026-12-12)
+
+Root cause of the retry loop, from the source: the Treble keystore/gatekeeper module parking in
+`TreeFixer` deliberately excluded Samsung's `keystore.mdfpp.so` / `gatekeeper.mdfpp.so`, so the
+engine's keymaster impl opened Samsung's module, which loads `libskeymaster*device.so` and retries
+its TEEGRIS trustlet session for ever (`nwd_tz_open failed`, `skeymaster is not registered yet`).
+`tzts_daemon` was also started as a vendor daemon and never reached Ready.
+
+Changes:
+
+- `keystore.mdfpp.so` and `gatekeeper.mdfpp.so` are parked like other boards' TEE modules, so the
+  engine impl makes its PureSoft software keymaster and `gatekeeper.default.so` answers. PureSoft
+  reports the software security level; nothing claims TEE or StrongBox.
+- A suffixed Samsung keymaster host (`android.hardware.keymaster@*-service.*`) beside the engine's
+  plain software host is parked so the two do not race to register `IKeymasterDevice/default`.
+- `tzts_daemon` is in InitPlan's skip lists, so the TEEGRIS daemon is not started.
+- The Samsung TLC guard list now includes the real library names (`libkeymaster2_mdfpp.so`,
+  `libskeymaster3device.so`, `libskeymaster4device.so`, `libkeymaster_helper*.so`, ...), so a
+  framework path that still loads them cannot retry a TrustZone session either.
+
+Not yet verified: whether the S9 (G960NKSU1CSC2) guest reaches the home screen with this, whether
+the `keymaster_tee` / `skeymaster*dev` retries are gone, and whether the core services that died
+(cacheinfo, batterystats, appops, ...) stay up. Those need a device run with the branch build.
