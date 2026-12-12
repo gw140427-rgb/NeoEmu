@@ -3723,9 +3723,9 @@ class TreeFixer(
                             val instance = Regex("<instance>([^<]+)</instance>").find(block)?.groupValues?.get(1) ?: "unspecified"
                             "${file.relativeTo(root).path}: HIDL version=$version transport=$transport instance=$instance"
                         }
-                }.getOrDefault(emptySequence())
+                }.getOrDefault(emptySequence()).toList()
             }
-        }.distinct().toList()
+        }.distinct()
         val devNodes = File(root, "dev").listFiles().orEmpty()
             .filter { marker.containsMatchIn(it.name) }
             .map { "dev/${it.name}" }.sorted()
