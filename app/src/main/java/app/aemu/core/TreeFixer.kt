@@ -3707,6 +3707,25 @@ class TreeFixer(
         val manifestLines = matchingLines(
             listOf("vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest", "odm/etc/vintf/manifest"), ".xml"
         )
+        val manifestDirs = listOf(
+            "vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest",
+            "odm/etc/vintf/manifest", "vendor/etc/vintf", "odm/etc/vintf"
+        )
+        val keymasterHalDeclarations = manifestDirs.flatMap { dir ->
+            File(root, dir).walkTopDown().maxDepth(3).filter { it.isFile && it.extension == "xml" }.flatMap { file ->
+                runCatching {
+                    val xml = file.readText()
+                    Regex("(?s)<hal\\b[^>]*>.*?<name>android\\.hardware\\.keymaster</name>.*?</hal>")
+                        .findAll(xml).map { match ->
+                            val block = match.value
+                            val version = Regex("<version>([^<]+)</version>").find(block)?.groupValues?.get(1) ?: "unspecified"
+                            val transport = Regex("<transport(?:\\s+[^>]*)?>([^<]+)</transport>").find(block)?.groupValues?.get(1) ?: "unspecified"
+                            val instance = Regex("<instance>([^<]+)</instance>").find(block)?.groupValues?.get(1) ?: "unspecified"
+                            "${file.relativeTo(root).path}: HIDL version=$version transport=$transport instance=$instance"
+                        }
+                }.getOrDefault(emptySequence())
+            }
+        }.distinct().toList()
         val devNodes = File(root, "dev").listFiles().orEmpty()
             .filter { marker.containsMatchIn(it.name) }
             .map { "dev/${it.name}" }.sorted()
@@ -3715,6 +3734,8 @@ class TreeFixer(
         log("keymaster-tee-diag: parked candidates=${parked.ifEmpty { listOf("none") }.joinToString()}")
         log("keymaster-tee-diag: init references=${initLines.ifEmpty { listOf("none") }.joinToString(" | ")}")
         log("keymaster-tee-diag: VINTF references=${manifestLines.ifEmpty { listOf("none") }.joinToString(" | ")}")
+        log("keymaster-tee-diag: parsed Keymaster HAL declarations=${keymasterHalDeclarations.ifEmpty { listOf("none") }.joinToString(" | ")}")
+        log("keymaster-tee-diag: candidate layer declares HIDL android.hardware.keymaster@3.0::IKeymasterDevice/default; compare with guest declaration before any fallback")
         log("keymaster-tee-diag: matching /dev entries=${devNodes.ifEmpty { listOf("none") }.joinToString()}")
         val api31SoftKmAssets = listOf(
             "engines/n64-31-own/vendor#bin#hw#android.hardware.keymaster@3.0-service",
