@@ -71,9 +71,11 @@ object GpsEmu {
 
     /** Which hardware interface carries the receiver; [serviceable] = the tree can run a GNSS service (treble, 64-bit side, a vendor partition). */
     fun path(api: Int, serviceable: Boolean): Path = when {
-        api <= STUB_MAX_API -> Path.STUB
-        !serviceable || api < SERVICE_MIN_API -> Path.LEGACY
-        api >= AIDL_MIN_API -> Path.AIDL
+        // A release newer than the newest one known runs with the newest rules that exist (see AndroidRelease), not with none:
+        // a firmware reporting 39 used to fall through to LEGACY and lost the AIDL receiver of 34 and later.
+        AndroidRelease.newestRules(api) <= STUB_MAX_API -> Path.STUB
+        !serviceable || AndroidRelease.newestRules(api) < SERVICE_MIN_API -> Path.LEGACY
+        AndroidRelease.newestRules(api) >= AIDL_MIN_API -> Path.AIDL
         else -> Path.HIDL
     }
 
@@ -83,7 +85,8 @@ object GpsEmu {
         "    <feature name=\"android.hardware.location.gps\" />\n</permissions>\n"
 
     fun supported(engine: Engine, api: Int, recovery: Boolean, nativeUi: Boolean) =
-        ((engine == Engine.KK || engine == Engine.N64) && api in MIN_API..MAX_API || stubApplies(engine, api)) && !recovery && !nativeUi
+        ((engine == Engine.KK || engine == Engine.N64) && AndroidRelease.newestRules(api) in MIN_API..MAX_API || stubApplies(engine, api)) &&
+            !recovery && !nativeUi
 
     /** Whether the settings screen offers the switch for [img] (asks the engine the VM will really run on, like [NfcEmu.offered]). */
     fun offered(img: GuestImage, binder64: Boolean = false) =

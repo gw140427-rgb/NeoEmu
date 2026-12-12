@@ -855,7 +855,11 @@ open class VmActivity : ComponentActivity() {
         }
         shellRx = rx
         val f = android.content.IntentFilter("app.aemu.SHELL")
-        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(rx, f, Context.RECEIVER_EXPORTED) else registerReceiver(rx, f)
+        // The channel exists for adb (see above), and it runs guest commands and can switch network ADB on. Registered
+        // EXPORTED without a broadcast permission, every app on the phone could deliver it with a plain sendBroadcast;
+        // with DUMP as the sender permission only adb's shell user (and the system) can, which is who it is for.
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(rx, f, SHELL_SENDER_PERMISSION, null, Context.RECEIVER_EXPORTED)
+        else registerReceiver(rx, f, SHELL_SENDER_PERMISSION, null)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -2756,6 +2760,8 @@ open class VmActivity : ComponentActivity() {
         const val EXTRA_ID = "id"
         const val EXTRA_RECOVERY = "recovery"
         const val EXTRA_LOW_POWER = "low_power"
+        /** Held by adb's shell user and the system, not by ordinary apps: who may drive the debug shell channel. */
+        private const val SHELL_SENDER_PERMISSION = "android.permission.DUMP"
 
         /** The window of machine [id] in process slot [slot]. */
         fun intentFor(ctx: Context, slot: Int, id: String?, recovery: Boolean = false, lowPower: Boolean = false, overlay: Boolean = false): Intent =

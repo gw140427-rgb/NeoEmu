@@ -58,13 +58,16 @@ internal object DisplayGeometry {
         val mw = minW.coerceIn(1, area.width); val mh = minH.coerceIn(1, area.height)
         val aRight = area.left + area.width; val aBottom = area.top + area.height
         var l = cur.left; var t = cur.top; var r = cur.left + cur.width; var b = cur.top + cur.height
+        // coerceIn(min, max) throws IllegalArgumentException when min > max, and that is reachable here: a saved rectangle
+        // can be narrower than the minimum (the screen it was chosen on had a different area), or start so close to the
+        // right edge that l + mw passes aRight. The bounds are ordered instead, so a drag of such a rectangle still works.
         when (corner) {
-            Corner.TOP_LEFT, Corner.BOTTOM_LEFT -> l = x.coerceIn(area.left, r - mw)
-            else -> r = x.coerceIn(l + mw, aRight)
+            Corner.TOP_LEFT, Corner.BOTTOM_LEFT -> l = x.coerceIn(area.left, maxOf(area.left, r - mw))
+            else -> r = x.coerceIn(minOf(maxOf(l + mw, area.left), aRight), aRight)
         }
         when (corner) {
-            Corner.TOP_LEFT, Corner.TOP_RIGHT -> t = y.coerceIn(area.top, b - mh)
-            else -> b = y.coerceIn(t + mh, aBottom)
+            Corner.TOP_LEFT, Corner.TOP_RIGHT -> t = y.coerceIn(area.top, maxOf(area.top, b - mh))
+            else -> b = y.coerceIn(minOf(maxOf(t + mh, area.top), aBottom), aBottom)
         }
         return Rect(r - l, b - t, l, t)
     }

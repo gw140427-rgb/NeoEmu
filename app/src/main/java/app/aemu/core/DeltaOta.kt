@@ -1727,7 +1727,7 @@ object DeltaOta {
         progress(Msg("Reading the base firmware", 0))
         val want = names.toSet()
         fun <T> withChannel(body: (FileChannel) -> T): T {
-            val pfd = ctx.contentResolver.openFileDescriptor(uri, "r") ?: throw OtaException("cannot open the firmware file")
+            val pfd = ctx.contentResolver.openFileDescriptor(uri, "r") ?: throw OtaException("cannot open the firmware file", R.string.ota_cannot_open_the_file)
             // closing the stream closes the descriptor (and only once)
             return android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).channel.use(body)
         }
@@ -1757,7 +1757,8 @@ object DeltaOta {
                 // anything else (a zip with the payload compressed, a fastboot package, images): copied, then opened by the toolset
                 File(dir, "unpacked").mkdirs()
                 val copy = File(dir, "base.bin")
-                ctx.contentResolver.openInputStream(uri)!!.use { i -> copy.outputStream().use { o -> i.copyTo(o, 1 shl 16) } }
+                ctx.contentResolver.openInputStream(uri)?.use { i -> copy.outputStream().use { o -> i.copyTo(o, 1 shl 16) } }
+                    ?: throw OtaException("cannot open the firmware file", R.string.ota_cannot_open_the_file)
                 try { FirmwareToolset.extract(copy, File(dir, "unpacked"), log) } finally { copy.delete() }
             }
         } catch (e: OtaException) { throw e } catch (e: Exception) {

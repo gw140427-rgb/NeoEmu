@@ -92,6 +92,10 @@ class AdbServer(private val vm: GuestVm) {
                 if (!readFully(input, h)) break
                 val b = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
                 val cmd = b.int; val a0 = b.int; val a1 = b.int; val len = b.int
+                // The length is whatever the peer wrote: a huge value used to be allocated before a byte of it arrived, so one
+                // packet from a client on the LAN could take the whole VM process down (OutOfMemoryError, on top of a negative
+                // length being a NegativeArraySizeException). No ADB packet is bigger than the max data size agreed in CNXN.
+                if (len < 0 || len > MAX_PACKET) break
                 val data = ByteArray(len)
                 if (len > 0 && !readFully(input, data)) break
                 when (cmd) {
@@ -334,6 +338,9 @@ class AdbServer(private val vm: GuestVm) {
             if (!readFully(i, h)) break
             val id = String(h, 0, 4, Charsets.ISO_8859_1)
             val len = le(h, 4)
+            // the same rule as for a packet header: a sync argument is a path or a mode, and the length that comes with it is
+            // the client's word. Allocate nothing for a negative or oversized one.
+            if (len < 0 || len > MAX_PACKET) break
             val arg = ByteArray(len).also { if (!readFully(i, it)) return }
             when (id) {
                 "STAT" -> {
@@ -364,6 +371,7 @@ class AdbServer(private val vm: GuestVm) {
                         if (!readFully(i, h)) { fo?.close(); return }
                         val cid = String(h, 0, 4, Charsets.ISO_8859_1); val n = le(h, 4)
                         if (cid == "DATA") {
+                            if (n < 0 || n > MAX_PACKET) { err = "bad chunk length $n"; fo?.close(); break }
                             val chunk = ByteArray(n); if (!readFully(i, chunk)) { fo?.close(); return }
                             if (fo != null && err == null) runCatching { fo.write(chunk) }.onFailure { err = it.message }
                         } else if (cid == "DONE") {
@@ -412,6 +420,8 @@ class AdbServer(private val vm: GuestVm) {
         private const val WRTE = 0x45545257
         private const val CLSE = 0x45534c43
         private const val VERSION = 0x01000000
+        /** The largest payload an ADB packet may carry: the biggest max data size a client can ask for (see CNXN). */
+        private const val MAX_PACKET = 1024 * 1024
         private val EMPTY = ByteArray(0)
 
         private fun readFully(i: InputStream, b: ByteArray): Boolean {

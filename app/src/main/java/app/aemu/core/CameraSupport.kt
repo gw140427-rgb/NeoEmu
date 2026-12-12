@@ -43,7 +43,7 @@ object CameraSupport {
         "vendor#lib64#hw#android.hardware.camera.provider@2.4-impl.so")
 
     /** the tree must have the engine's own HIDL camera provider (a firmware's own camera stack is never replaced) */
-    fun stack34Applies(engine: Engine, api: Int): Boolean = engine == Engine.N64 && api in HAL3_4_MIN_API..N64_MAX_API
+    fun stack34Applies(engine: Engine, api: Int): Boolean = engine == Engine.N64 && AndroidRelease.newestRules(api) in HAL3_4_MIN_API..N64_MAX_API
 
     /**
      * Added for AEmulator Plus, 2026-12-05. Android 13 (API 33) and newer: the AIDL camera provider (native/camerahal-aidl,
@@ -55,7 +55,7 @@ object CameraSupport {
     const val AIDL_MIN_API = 33
     const val AIDL_ASSET = "engines/camera-aidl/vendor#bin#hw#android.hardware.camera.provider-service.aemu"
     const val AIDL_BIN = "android.hardware.camera.provider-service.aemu"
-    fun aidlProviderApplies(engine: Engine, api: Int): Boolean = AIDL_PROVIDER_ENABLED && engine == Engine.N64 && api in AIDL_MIN_API..N64_MAX_API
+    fun aidlProviderApplies(engine: Engine, api: Int): Boolean = AIDL_PROVIDER_ENABLED && engine == Engine.N64 && AndroidRelease.newestRules(api) in AIDL_MIN_API..N64_MAX_API
 
     /**
      * Added for AEmulator Plus, 2026-12-07. Android 2.0 - 2.2 (API 5 - 8) join 2.3 (API 9-10) in the legacy range: their stock
@@ -105,7 +105,9 @@ object CameraSupport {
     /** [skin]: the firmware's skin name; HTC's 2.3 has a camera interface of its own (engines/gb/libcamera.so) */
     fun supported(engine: Engine, api: Int, skin: String = ""): Boolean = when (engine) {
         Engine.KK -> api in KK_MIN_API..KK_MAX_API || (legacyApplies(api) && !skin.contains("HTC", true))
-        Engine.N64 -> api in N64_MIN_API..N64_MAX_API
+        // AndroidRelease: a release newer than the newest one known runs with the newest rules (the camera did not exist at all
+        // for a firmware reporting 39)
+        Engine.N64 -> AndroidRelease.newestRules(api) in N64_MIN_API..N64_MAX_API
         else -> false
     }
 

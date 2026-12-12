@@ -161,7 +161,7 @@ class RomDownloadService : Service() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         @Volatile private var job: Job? = null
 
-        /** Starts downloading [url]; false when another download is already running. */
+        /** Starts downloading [url]; false when another download is already running (or the service could not be started). */
         fun start(ctx: Context, url: String): Boolean {
             synchronized(this) {
                 if (_status.value is DownloadStatus.Running) return false
@@ -170,8 +170,11 @@ class RomDownloadService : Service() {
             val ok = runCatching {
                 ctx.startForegroundService(Intent(ctx, RomDownloadService::class.java).putExtra(EXTRA_URL, url))
             }.isSuccess
+            // The caller uses the answer to decide whether to say "another download is running": a start the system refused
+            // (background start limit, ForegroundServiceStartNotAllowedException) was reported as success and the screen went
+            // on waiting for a download that never began.
             if (!ok) _status.value = DownloadStatus.Failed(ctx.getString(R.string.rom_dl_cannot_start))
-            return true
+            return ok
         }
 
         fun cancel() { job?.cancel() }

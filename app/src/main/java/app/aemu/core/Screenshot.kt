@@ -156,6 +156,9 @@ object Screenshot {
 
     private fun rawToBitmap(raw: File, w: Int, h: Int, format: Int, bpp: Int, page: Int): Bitmap? {
         val size = w.toLong() * h * bpp
+        // (the same guard [readFrame] has: the guest's screen comes from its own settings, and a size past Int.MAX_VALUE would
+        // be a negative ByteArray length here - NegativeArraySizeException instead of "no screenshot")
+        if (size > Int.MAX_VALUE) return null
         val data = ByteArray(size.toInt())
         RandomAccessFile(raw, "r").use { f ->
             val off = page * size
@@ -221,7 +224,9 @@ object Screenshot {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, PHONE_REL)
             }
             val uri = runCatching { ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) }.getOrNull() ?: return null
-            val wrote = runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(png) } }.isSuccess
+            val wrote = runCatching {
+                (ctx.contentResolver.openOutputStream(uri) ?: error("the gallery gave no stream for $uri")).use { it.write(png) }
+            }.isSuccess
             if (!wrote) { runCatching { ctx.contentResolver.delete(uri, null, null) }; return null }
             return shown
         }
