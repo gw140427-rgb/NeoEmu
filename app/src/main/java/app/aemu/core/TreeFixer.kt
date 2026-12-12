@@ -1783,7 +1783,12 @@ class TreeFixer(
                     seen += "$dir/${f.name}"
                     // (8.0: the system's keystore.default.so is the one module there is, and the 8.1 impl does not make its
                     // software keymaster as long as it finds a module; it fails on this one without a word)
-                    if (!f.name.startsWith("keystore.") || (f.name.endsWith(".default.so") && kernel.tag != "26") || isLink(f) || f.name.contains(".mdfpp.")) return@forEach
+                    // Samsung's keystore.mdfpp.so is not kept either: it opens a TEEGRIS TrustZone session
+                    // (libskeymaster*device: "nwd_tz_open failed", "skeymaster is not registered yet, try N"
+                    // for ever) and there is no secure world here. Parked like the other boards' modules, the
+                    // engine impl makes its software keymaster instead (not hardware-backed, and it does not
+                    // claim to be: PureSoft reports the software security level).
+                    if (!f.name.startsWith("keystore.") || (f.name.endsWith(".default.so") && kernel.tag != "26") || isLink(f)) return@forEach
                     val dst = File(root, "system/.aemu-parked/${f.relativeTo(root).path.replace('/', '#')}")
                     dst.parentFile?.mkdirs()
                     if (dst.exists()) dst.delete()
@@ -1792,12 +1797,28 @@ class TreeFixer(
             }
             for (dir in listOf("vendor/lib64/hw", "vendor/lib/hw", "odm/lib64/hw", "odm/lib/hw")) {
                 File(root, dir).listFiles()?.forEach { f ->
+                    // (gatekeeper.mdfpp.so too, for the same reason as keystore.mdfpp.so above: it talks to
+                    // the TEEGRIS trustlet, gatekeeper.default.so answers instead)
                     if (!f.isFile || !f.name.startsWith("gatekeeper.") || !f.name.endsWith(".so") ||
-                        f.name == "gatekeeper.default.so" || "@" in f.name || isLink(f) || f.name.contains(".mdfpp.")) return@forEach
+                        f.name == "gatekeeper.default.so" || "@" in f.name || isLink(f)) return@forEach
                     val dst = File(root, "system/.aemu-parked/${f.relativeTo(root).path.replace('/', '#')}")
                     dst.parentFile?.mkdirs()
                     if (dst.exists()) dst.delete()
                     if (f.renameTo(dst)) { parked++; log("${f.name}: the board's gatekeeper module is set aside (the software one answers)") }
+                }
+            }
+            // Samsung also ships its keymaster host under a suffixed name on some builds
+            // (android.hardware.keymaster@3.0-service.samsung and the like) next to the plain name the engine
+            // installs its software host as. Both would start and race to register IKeymasterDevice/default;
+            // the Samsung one then retries its TrustZone session for ever. The suffixed program goes aside,
+            // the engine's software host is the one that registers.
+            if (isSamsungFirmware()) for (dir in listOf("vendor/bin/hw", "system/vendor/bin/hw", "odm/bin/hw")) {
+                File(root, dir).listFiles()?.forEach { f ->
+                    if ((!f.isFile && !isLink(f)) || !Regex("^android\\.hardware\\.keymaster@[0-9.]+-service\\..+").matches(f.name)) return@forEach
+                    val dst = File(root, "system/.aemu-parked/${f.relativeTo(root).path.replace('/', '#')}")
+                    dst.parentFile?.mkdirs()
+                    if (dst.exists() || isLink(dst)) dst.delete()
+                    if (f.renameTo(dst)) { parked++; log("${f.name}: Samsung's TEE keymaster host is set aside (the engine's software keymaster registers instead)") }
                 }
             }
             log("keymaster: hw modules seen: ${seen.ifEmpty { listOf("none") }.joinToString(", ")}")
@@ -2097,6 +2118,7 @@ class TreeFixer(
         parkUsbGadgetHal()
         parkCrashLoopingQualcommHalsOfPure32Treble()
         parkHalsWithoutModuleOfPure32Treble()
+        diagnoseSamsungTeeKeymaster64()
         parkRemoteKeymasterOfForeignTree()
         disableTeeKeyMint()
         disableTeeOemLock()
@@ -3658,6 +3680,99 @@ class TreeFixer(
      * Only when the tree has the QSEE programs (a firmware with the AOSP software keymaster keeps it), and runs on
      * every start like disableTeeKeyMint(): a manifest that comes back is edited again.
      */
+    /**
+     * Read-only diagnostics for 64-bit ARM Treble guests. Samsung firmware can ship a
+     * vendor Keymaster service which opens a device-specific secure-world transport
+     * (for example through TEE / TrustZone helpers). The 32-bit software-Keymaster
+     * compatibility path below deliberately does not cover this case.
+     *
+     * Do not park, replace, or disable anything here: the service protocol and ABI
+     * must be identified before a compatibility path can safely be selected.
+     */
+    private fun diagnoseSamsungTeeKeymaster64() {
+        if (!kernel.treble || isPure32Tree(root) || img.arch != GuestArch.ARM) return
+        val marker = Regex("(?i)(keymaster|skeymaster|trustonic|trustzone|tzts|qsee|tee)")
+        val dirs = listOf(
+            "vendor/bin/hw", "vendor/bin", "system/vendor/bin/hw", "system/vendor/bin", "odm/bin/hw", "odm/bin",
+            "vendor/lib64/hw", "vendor/lib64", "system/vendor/lib64/hw", "system/vendor/lib64",
+            "odm/lib64/hw", "odm/lib64", "system/lib64/hw", "system/lib64",
+            "product/lib64/hw", "product/lib64", "system_ext/lib64/hw", "system_ext/lib64",
+        )
+        val live = dirs.flatMap { dir ->
+            File(root, dir).listFiles().orEmpty()
+                .filter { it.isFile && marker.containsMatchIn(it.name) }
+                .map { it.relativeTo(root).path }
+        }.distinct().sorted()
+        val parked = File(root, "system/.aemu-parked").listFiles().orEmpty()
+            .filter { marker.containsMatchIn(it.name) }
+            .map { "system/.aemu-parked/${it.name}" }.sorted()
+
+        fun matchingLines(searchDirs: List<String>, suffix: String): List<String> =
+            searchDirs.flatMap { dir ->
+                File(root, dir).listFiles().orEmpty()
+                    .filter { it.isFile && it.name.endsWith(suffix) }
+                    .flatMap { file ->
+                        runCatching {
+                            file.readLines().mapIndexedNotNull { index, line ->
+                                if (marker.containsMatchIn(line)) {
+                                    "${file.relativeTo(root).path}:${index + 1}: ${line.trim().take(180)}"
+                                } else null
+                            }
+                        }.getOrDefault(emptyList())
+                    }
+            }.distinct().take(16)
+
+        val initLines = matchingLines(
+            listOf("vendor/etc/init", "system/vendor/etc/init", "odm/etc/init", "system/etc/init"), ".rc"
+        )
+        val manifestLines = matchingLines(
+            listOf("vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest", "odm/etc/vintf/manifest"), ".xml"
+        )
+        val manifestDirs = listOf(
+            "vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest",
+            "odm/etc/vintf/manifest", "vendor/etc/vintf", "odm/etc/vintf"
+        )
+        val keymasterHalDeclarations = manifestDirs.flatMap { dir ->
+            File(root, dir).walkTopDown().maxDepth(3).filter { it.isFile && it.extension == "xml" }.flatMap { file ->
+                runCatching {
+                    val xml = file.readText()
+                    Regex("(?s)<hal\\b[^>]*>.*?<name>android\\.hardware\\.keymaster</name>.*?</hal>")
+                        .findAll(xml).map { match ->
+                            val block = match.value
+                            val version = Regex("<version>([^<]+)</version>").find(block)?.groupValues?.get(1) ?: "unspecified"
+                            val transport = Regex("<transport(?:\\s+[^>]*)?>([^<]+)</transport>").find(block)?.groupValues?.get(1) ?: "unspecified"
+                            val instance = Regex("<instance>([^<]+)</instance>").find(block)?.groupValues?.get(1) ?: "unspecified"
+                            "${file.relativeTo(root).path}: HIDL version=$version transport=$transport instance=$instance"
+                        }
+                }.getOrDefault(emptySequence()).toList()
+            }
+        }.distinct()
+        val devNodes = File(root, "dev").listFiles().orEmpty()
+            .filter { marker.containsMatchIn(it.name) }
+            .map { "dev/${it.name}" }.sorted()
+
+        log("keymaster-tee-diag: 64-bit ARM guest; no files changed; live candidates=${live.ifEmpty { listOf("none") }.joinToString()}")
+        log("keymaster-tee-diag: parked candidates=${parked.ifEmpty { listOf("none") }.joinToString()}")
+        log("keymaster-tee-diag: init references=${initLines.ifEmpty { listOf("none") }.joinToString(" | ")}")
+        log("keymaster-tee-diag: VINTF references=${manifestLines.ifEmpty { listOf("none") }.joinToString(" | ")}")
+        log("keymaster-tee-diag: parsed Keymaster HAL declarations=${keymasterHalDeclarations.ifEmpty { listOf("none") }.joinToString(" | ")}")
+        log("keymaster-tee-diag: candidate layer declares HIDL android.hardware.keymaster@3.0::IKeymasterDevice/default; compare with guest declaration before any fallback")
+        log("keymaster-tee-diag: matching /dev entries=${devNodes.ifEmpty { listOf("none") }.joinToString()}")
+        val api31SoftKmAssets = listOf(
+            "engines/n64-31-own/vendor#bin#hw#android.hardware.keymaster@3.0-service",
+            "engines/n64-31-own/vendor#etc#init#android.hardware.keymaster@3.0-service.rc",
+            "engines/n64-31-own/vendor#lib64#hw#android.hardware.keymaster@3.0-impl.so",
+            "engines/n64-31-own/vendor#lib64#libkeymaster3device.so",
+            "engines/n64-31-own/vendor#lib64#aemu-vndk#libkeymaster_messages.so",
+            "engines/n64-31-own/vendor#lib64#aemu-vndk#libkeymaster_portable.so",
+            "engines/n64-31-own/vendor#lib64#aemu-vndk#libsoftkeymasterdevice.so",
+            "engines/n64-31-own/vendor#lib64#aemu-vndk#libpuresoftkeymasterdevice.so",
+        )
+        val availableApi31SoftKmAssets = api31SoftKmAssets.filter { EngineAssets.exists(ctx, it) }
+        log("keymaster-tee-diag: API31 software-Keymaster candidate assets ${availableApi31SoftKmAssets.size}/${api31SoftKmAssets.size}; candidate only, not activated")
+        log("keymaster-tee-diag: Samsung TEE keystore/gatekeeper modules are parked and tzts_daemon is not started; the engine's software keymaster answers (not hardware-backed, no TrustZone is emulated)")
+    }
+
     private fun useSoftwareKeymasterOnPure32() {
         if (!kernel.treble || !isPure32Tree(root)) return
         val binDirs = listOf("vendor/bin/hw", "system/vendor/bin/hw", "odm/bin/hw")
@@ -5591,7 +5706,7 @@ class TreeFixer(
         val ours = cam.isFile && sameContent(asset, cam)
         // 2.3: the service must not use the bare C symbol; 2.0 - 2.2: it must, and nothing else from the firmware's libcamera
         // (Samsung's QualcommCameraHardware class, libseccameraadaptor) may be needed, or mediaserver dies at link time
-        val wantsC = text?.contains("\u0000openCameraHardware\u0000") ?: !CameraSupport.legacyUsesCSymbol(img.api)
+        val wantsC = text?.contains("^@openCameraHardware^@") ?: !CameraSupport.legacyUsesCSymbol(img.api)
         val fits = text != null && wantsC == CameraSupport.legacyUsesCSymbol(img.api) &&
             !((CameraSupport.legacyUsesCSymbol(img.api) || img.api >= CameraSupport.HONEYCOMB_MIN_API) && (text.contains("_ZN7android22QualcommCameraHardware") ||
                 File(root, "system/lib/libseccameraadaptor.so").isFile))
@@ -6088,7 +6203,7 @@ class TreeFixer(
         // Only for the HAL_* interface of 2.3 (API 9-10): the stub exports nothing else. Samsung's 2.1/2.2 (and 2.3 with
         // libseccameraadaptor) link libcameraservice against the C symbol openCameraHardware, which the stub lacks, so
         // mediaserver dies at link time ("cannot locate 'openCameraHardware'") — those keep their own libcamera.so.
-        // The bare C symbol only: a dynamic-symbol entry is NUL-separated, so "\u0000openCameraHardware\u0000" is the 2.1/2.2 function,
+        // The bare C symbol only: a dynamic-symbol entry is NUL-separated, so "^@openCameraHardware^@" is the 2.1/2.2 function,
         // while 2.3's "HAL_openCameraHardware" (the interface the stub does export) must not count. A plain contains() matched both
         // and kept the stub off every 2.3 firmware (Sony LT15i: mediaserver died in HAL_getNumberOfCameras, "Failed to lookup RPC client").
         fun needsLegacyCameraSymbol(): Boolean = listOf("libcameraservice.so", "libseccameraadaptor.so").any { n ->
@@ -6099,7 +6214,7 @@ class TreeFixer(
             // code 255, restarted 12 times). Such a firmware keeps its own libcamera.so, like the openCameraHardware ones.
             f.isFile && runCatching {
                 val t = String(f.readBytes(), Charsets.ISO_8859_1)
-                t.contains("\u0000openCameraHardware\u0000") || t.contains("_ZN7android22QualcommCameraHardware")
+                t.contains("^@openCameraHardware^@") || t.contains("_ZN7android22QualcommCameraHardware")
             }.getOrDefault(false)
         }
         val stubOk = img.api in 9..10 && !htc && !needsLegacyCameraSymbol()
@@ -7057,8 +7172,10 @@ class TreeFixer(
         val tlcLibs = listOf(
             "libtlc_tz_keystore.so", "libtlc_tz_ccm.so", "libtlc_tima_atn.so",
             "libtlc_tima_pkm.so", "libtlc_tima_tui.so", "libtlc_comm.so",
-            "libtlc_direct_comm.so", "libkeymaster_mdfpp.so", "hw/keystore.mdfpp.so",
-            "hw/gatekeeper.mdfpp.so"
+            "libtlc_direct_comm.so", "libkeymaster_mdfpp.so", "libkeymaster2_mdfpp.so",
+            "libkeymaster3_mdfpp.so", "libkeymaster4_mdfpp.so", "libskeymaster3device.so",
+            "libskeymaster4device.so", "libkeymaster_helper.so", "libkeymaster_helper_vendor.so",
+            "hw/keystore.mdfpp.so", "hw/gatekeeper.mdfpp.so"
         )
         for (dir in listOf("system/lib64", "system/lib", "vendor/lib64", "vendor/lib")) {
             for (libName in tlcLibs) {
