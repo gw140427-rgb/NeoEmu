@@ -3672,9 +3672,10 @@ class TreeFixer(
         if (!kernel.treble || isPure32Tree(root) || img.arch != GuestArch.ARM) return
         val marker = Regex("(?i)(keymaster|skeymaster|trustonic|trustzone|tzts|qsee|tee)")
         val dirs = listOf(
-            "vendor/bin/hw", "vendor/bin", "system/vendor/bin/hw", "odm/bin/hw",
+            "vendor/bin/hw", "vendor/bin", "system/vendor/bin/hw", "system/vendor/bin", "odm/bin/hw", "odm/bin",
             "vendor/lib64/hw", "vendor/lib64", "system/vendor/lib64/hw", "system/vendor/lib64",
-            "odm/lib64/hw", "odm/lib64",
+            "odm/lib64/hw", "odm/lib64", "system/lib64/hw", "system/lib64",
+            "product/lib64/hw", "product/lib64", "system_ext/lib64/hw", "system_ext/lib64",
         )
         val live = dirs.flatMap { dir ->
             File(root, dir).listFiles().orEmpty()
@@ -3715,6 +3716,18 @@ class TreeFixer(
         log("keymaster-tee-diag: init references=${initLines.ifEmpty { listOf("none") }.joinToString(" | ")}")
         log("keymaster-tee-diag: VINTF references=${manifestLines.ifEmpty { listOf("none") }.joinToString(" | ")}")
         log("keymaster-tee-diag: matching /dev entries=${devNodes.ifEmpty { listOf("none") }.joinToString()}")
+        val api31SoftKmAssets = listOf(
+            "engines/n64-31-own/vendor#bin#hw#android.hardware.keymaster@3.0-service",
+            "engines/n64-31-own/vendor#etc#init#android.hardware.keymaster@3.0-service.rc",
+            "engines/n64-31-own/vendor#lib64#hw#android.hardware.keymaster@3.0-impl.so",
+            "engines/n64-31-own/vendor#lib64#libkeymaster3device.so",
+            "engines/n64-31-own/vendor#lib64#aemu-vndk#libkeymaster_messages.so",
+            "engines/n64-31-own/vendor#lib64#aemu-vndk#libkeymaster_portable.so",
+            "engines/n64-31-own/vendor#lib64#aemu-vndk#libsoftkeymasterdevice.so",
+            "engines/n64-31-own/vendor#lib64#aemu-vndk#libpuresoftkeymasterdevice.so",
+        )
+        val availableApi31SoftKmAssets = api31SoftKmAssets.filter { EngineAssets.exists(ctx, it) }
+        log("keymaster-tee-diag: API31 software-Keymaster candidate assets ${availableApi31SoftKmAssets.size}/${api31SoftKmAssets.size}; candidate only, not activated")
         log("keymaster-tee-diag: software fallback is not enabled for this 64-bit path; hardware-backed security is not emulated")
     }
 
