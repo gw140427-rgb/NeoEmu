@@ -2097,6 +2097,7 @@ class TreeFixer(
         parkUsbGadgetHal()
         parkCrashLoopingQualcommHalsOfPure32Treble()
         parkHalsWithoutModuleOfPure32Treble()
+        diagnoseSamsungTeeKeymaster64()
         parkRemoteKeymasterOfForeignTree()
         disableTeeKeyMint()
         disableTeeOemLock()
@@ -3658,6 +3659,65 @@ class TreeFixer(
      * Only when the tree has the QSEE programs (a firmware with the AOSP software keymaster keeps it), and runs on
      * every start like disableTeeKeyMint(): a manifest that comes back is edited again.
      */
+    /**
+     * Read-only diagnostics for 64-bit ARM Treble guests. Samsung firmware can ship a
+     * vendor Keymaster service which opens a device-specific secure-world transport
+     * (for example through TEE / TrustZone helpers). The 32-bit software-Keymaster
+     * compatibility path below deliberately does not cover this case.
+     *
+     * Do not park, replace, or disable anything here: the service protocol and ABI
+     * must be identified before a compatibility path can safely be selected.
+     */
+    private fun diagnoseSamsungTeeKeymaster64() {
+        if (!kernel.treble || isPure32Tree(root) || img.arch != GuestArch.ARM) return
+        val marker = Regex("(?i)(keymaster|skeymaster|trustonic|trustzone|tzts|qsee|tee)")
+        val dirs = listOf(
+            "vendor/bin/hw", "vendor/bin", "system/vendor/bin/hw", "odm/bin/hw",
+            "vendor/lib64/hw", "vendor/lib64", "system/vendor/lib64/hw", "system/vendor/lib64",
+            "odm/lib64/hw", "odm/lib64",
+        )
+        val live = dirs.flatMap { dir ->
+            File(root, dir).listFiles().orEmpty()
+                .filter { it.isFile && marker.containsMatchIn(it.name) }
+                .map { it.relativeTo(root).path }
+        }.distinct().sorted()
+        val parked = File(root, "system/.aemu-parked").listFiles().orEmpty()
+            .filter { marker.containsMatchIn(it.name) }
+            .map { "system/.aemu-parked/${it.name}" }.sorted()
+
+        fun matchingLines(searchDirs: List<String>, suffix: String): List<String> =
+            searchDirs.flatMap { dir ->
+                File(root, dir).listFiles().orEmpty()
+                    .filter { it.isFile && it.name.endsWith(suffix) }
+                    .flatMap { file ->
+                        runCatching {
+                            file.readLines().mapIndexedNotNull { index, line ->
+                                if (marker.containsMatchIn(line)) {
+                                    "${file.relativeTo(root).path}:${index + 1}: ${line.trim().take(180)}"
+                                } else null
+                            }
+                        }.getOrDefault(emptyList())
+                    }
+            }.distinct().take(16)
+
+        val initLines = matchingLines(
+            listOf("vendor/etc/init", "system/vendor/etc/init", "odm/etc/init", "system/etc/init"), ".rc"
+        )
+        val manifestLines = matchingLines(
+            listOf("vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest", "odm/etc/vintf/manifest"), ".xml"
+        )
+        val devNodes = File(root, "dev").listFiles().orEmpty()
+            .filter { marker.containsMatchIn(it.name) }
+            .map { "dev/${it.name}" }.sorted()
+
+        log("keymaster-tee-diag: 64-bit ARM guest; no files changed; live candidates=${live.ifEmpty { listOf("none") }.joinToString()}")
+        log("keymaster-tee-diag: parked candidates=${parked.ifEmpty { listOf("none") }.joinToString()}")
+        log("keymaster-tee-diag: init references=${initLines.ifEmpty { listOf("none") }.joinToString(" | ")}")
+        log("keymaster-tee-diag: VINTF references=${manifestLines.ifEmpty { listOf("none") }.joinToString(" | ")}")
+        log("keymaster-tee-diag: matching /dev entries=${devNodes.ifEmpty { listOf("none") }.joinToString()}")
+        log("keymaster-tee-diag: software fallback is not enabled for this 64-bit path; hardware-backed security is not emulated")
+    }
+
     private fun useSoftwareKeymasterOnPure32() {
         if (!kernel.treble || !isPure32Tree(root)) return
         val binDirs = listOf("vendor/bin/hw", "system/vendor/bin/hw", "odm/bin/hw")
