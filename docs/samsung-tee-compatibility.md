@@ -105,3 +105,11 @@ This narrows the next code investigation to the API 31 64-bit layer selection an
 ## Version-compatibility conclusion
 
 Older Android versions do need generation-matched engine layers, but the reported Samsung error is specifically a secure-world session failure. The correct test is to compare the imported guest's Android API, bitness, Keymaster interface version, and service protocol against the selected engine layer. Do not assume that adding more old Android libraries will resolve a rejected or unavailable TrustZone session.
+
+## Diagnostic-only implementation (2026-12-12)
+
+The investigation branch now calls `diagnoseSamsungTeeKeymaster64()` for 64-bit ARM Treble guests before the existing Keymaster/TEE compatibility passes. It records matching live and parked vendor binaries/libraries, init.rc references, VINTF references, and matching `/dev` entries.
+
+This is deliberately read-only: it does not move or replace firmware files, disable Keymaster/Gatekeeper, fabricate a TEE response, or enable a software fallback. The log explicitly states that hardware-backed security is not emulated. The purpose is to capture the exact Samsung service names and declarations from the failing image before designing a protocol- and ABI-correct compatibility path.
+
+Validation limitation: this change has been committed to the investigation branch, but it has not yet been built or run against the reported One UI image. It is a diagnostic improvement, not a One UI boot fix.
