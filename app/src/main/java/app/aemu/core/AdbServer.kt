@@ -92,6 +92,10 @@ class AdbServer(private val vm: GuestVm) {
                 if (!readFully(input, h)) break
                 val b = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
                 val cmd = b.int; val a0 = b.int; val a1 = b.int; val len = b.int
+                // The length is whatever the peer wrote: a huge value used to be allocated before a byte of it arrived, so one
+                // packet from a client on the LAN could take the whole VM process down (OutOfMemoryError, on top of a negative
+                // length being a NegativeArraySizeException). No ADB packet is bigger than the max data size agreed in CNXN.
+                if (len < 0 || len > MAX_PACKET) break
                 val data = ByteArray(len)
                 if (len > 0 && !readFully(input, data)) break
                 when (cmd) {
@@ -412,6 +416,8 @@ class AdbServer(private val vm: GuestVm) {
         private const val WRTE = 0x45545257
         private const val CLSE = 0x45534c43
         private const val VERSION = 0x01000000
+        /** The largest payload an ADB packet may carry: the biggest max data size a client can ask for (see CNXN). */
+        private const val MAX_PACKET = 1024 * 1024
         private val EMPTY = ByteArray(0)
 
         private fun readFully(i: InputStream, b: ByteArray): Boolean {

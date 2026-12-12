@@ -82,7 +82,10 @@ private fun CatalogScreen(onBack: () -> Unit) {
     var dialogHidden by rememberSaveable { mutableStateOf(false) }
     val startDownload: (String) -> Unit = start@{ url ->
         if (!RomDownloadService.start(ctx, url)) {
-            android.widget.Toast.makeText(ctx, R.string.rom_dl_busy, android.widget.Toast.LENGTH_SHORT).show()
+            // a refusal that is not "already downloading" arrives as DownloadStatus.Failed and is reported with its reason there
+            if (RomDownloadService.status.value is DownloadStatus.Running) {
+                android.widget.Toast.makeText(ctx, R.string.rom_dl_busy, android.widget.Toast.LENGTH_SHORT).show()
+            }
             return@start
         }
         dialogHidden = false

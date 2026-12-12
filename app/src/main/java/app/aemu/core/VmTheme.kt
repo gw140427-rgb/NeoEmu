@@ -414,17 +414,18 @@ object VmThemes {
         if (!VmTheme.safeFileName(name)) return null
         val asset = "$SKIN_ASSETS/$name"
         return runCatching {
-            val size = ctx.assets.open(asset).use { it.available().toLong() }
             val folder = File(dir(ctx), SKIN_CACHE).apply { mkdirs() }
             val dest = File(folder, name)
-            if (!(dest.isFile && dest.length() == size)) {
-                // the VM and the settings screen are two processes: write aside, then move into place
-                val tmp = File(folder, "$name.${android.os.Process.myPid()}.tmp")
-                try {
-                    ctx.assets.open(asset).use { input -> tmp.outputStream().use { input.copyTo(it) } }
-                    tmp.renameTo(dest)
-                } finally { tmp.delete() }
-            }
+            // The size used to come from AssetInputStream.available(), which is 0 for an asset the package stores
+            // compressed (every PNG here): the comparison never matched and the picture was copied out again on every
+            // access. The copy is measured instead - it is made once, and used if it differs from what is there.
+            // (The VM and the settings screen are two processes: write aside, then move into place.)
+            val tmp = File(folder, "$name.${android.os.Process.myPid()}.tmp")
+            try {
+                ctx.assets.open(asset).use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                val same = dest.isFile && tmp.length() > 0 && dest.length() == tmp.length()
+                if (!same) tmp.renameTo(dest)
+            } finally { tmp.delete() }
             dest.takeIf { it.isFile }
         }.getOrNull()
     }

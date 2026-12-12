@@ -49,10 +49,13 @@ sealed interface UpdateState {
 }
 
 /** Modified for AEmulator Sunset on 2026-09-30: use the fork's releases.
- * Modified for AEmulator Plus on 2026-10-04: use the Plus releases. GPL-3.0; see NOTICE.md. */
+ * Modified for AEmulator Plus on 2026-10-04: use the Plus releases. GPL-3.0; see NOTICE.md.
+ * Modified for NeoEmu on 2026-12-12: the fork's own releases. The check still pointed at AEmulator-Plus (the upstream fork) and
+ * its asset filter accepts any `*-app.aemu.plus.apk`, so a NeoEmu install was offered (and would have installed) the upstream
+ * AEmulator-Plus APK of the same package id as an "update" - the NeoEmu build of the same version number never being offered. */
 object AppUpdateManager {
-    private const val RELEASES_API = "https://api.github.com/repos/somerandomusernam2/AEmulator-Plus/releases"
-    private const val GITHUB_REPO_URL = "https://github.com/somerandomusernam2/AEmulator-Plus"
+    private const val RELEASES_API = "https://api.github.com/repos/gw140427-rgb/NeoEmu/releases"
+    private const val GITHUB_REPO_URL = "https://github.com/gw140427-rgb/NeoEmu"
 
     /**
      * Запрос к GitHub API для получения информации о последнем релизе с APK-файлом.
@@ -109,6 +112,10 @@ object AppUpdateManager {
     /**
      * Сравнение версий (семантическое сравнение сегментов чисел).
      * Возвращает true, если latestTag новее чем currentVersion.
+     *
+     * NeoEmu 2026-12-12: the suffix is part of the version. `versionName` is "1.0.0-neo", and only the digits used to be
+     * compared, so a final `1.0.0` published later compared equal to it and was never offered. A version without a suffix (a
+     * final release) is newer than the same numbers with one; two suffixes compare as labels ("neo2" after "neo1").
      */
     fun isNewerVersion(latestTag: String, currentVersion: String): Boolean {
         val cleanLatest = latestTag.trim().removePrefix("v").removePrefix("V")
@@ -116,12 +123,8 @@ object AppUpdateManager {
 
         if (cleanLatest.equals(cleanCurrent, ignoreCase = true)) return false
 
-        val latestParts = cleanLatest.split('.').map { segment ->
-            segment.takeWhile { it.isDigit() }.toIntOrNull() ?: 0
-        }
-        val currentParts = cleanCurrent.split('.').map { segment ->
-            segment.takeWhile { it.isDigit() }.toIntOrNull() ?: 0
-        }
+        val (latestParts, latestSuffix) = parseVersion(cleanLatest)
+        val (currentParts, currentSuffix) = parseVersion(cleanCurrent)
 
         val maxLen = maxOf(latestParts.size, currentParts.size)
         for (i in 0 until maxLen) {
@@ -131,7 +134,20 @@ object AppUpdateManager {
             if (l < c) return false
         }
 
+        if (latestSuffix != currentSuffix) {
+            if (latestSuffix.isEmpty()) return true
+            if (currentSuffix.isEmpty()) return false
+            return latestSuffix > currentSuffix
+        }
         return false
+    }
+
+    /** "1.0.0-neo" -> ([1, 0, 0], "neo"); the suffix is empty for a final release. */
+    private fun parseVersion(v: String): Pair<List<Int>, String> {
+        val core = v.substringBefore('-').substringBefore('+')
+        val suffix = v.substring(core.length).trimStart('-', '+').lowercase(Locale.ROOT)
+        val parts = core.split('.').map { segment -> segment.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
+        return parts to suffix
     }
 
     /**

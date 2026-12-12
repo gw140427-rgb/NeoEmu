@@ -40,7 +40,11 @@ class ApkInstaller(private val ctx: Context, private val vm: GuestVm) {
         try {
             val local = if (copy == null) File(uri.path ?: return ctx.getString(R.string.m_failed)) else copy
             if (copy != null) {
-                val ok = runCatching { ctx.contentResolver.openInputStream(uri)!!.use { i -> copy.outputStream().use { o -> i.copyTo(o) } } }.isSuccess
+                val ok = runCatching {
+                    (ctx.contentResolver.openInputStream(uri) ?: error("cannot open the picked file")).use { i ->
+                        copy.outputStream().use { o -> i.copyTo(o) }
+                    }
+                }.isSuccess
                 if (!ok) return ctx.getString(R.string.m_failed)
             }
             val bundle = runCatching {

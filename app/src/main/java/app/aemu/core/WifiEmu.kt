@@ -81,7 +81,9 @@ object WifiEmu {
     fun supported(engine: Engine, api: Int, recovery: Boolean, nativeUi: Boolean) =
         ((engine == Engine.KK && (api in MIN_API..MAX_API || api in GINGERBREAD_MIN_API..GINGERBREAD_MAX_API ||
             api in EARLY_MIN_API..EARLY_MAX_API || api in HONEYCOMB_MIN_API..HONEYCOMB_MAX_API)) ||
-            (engine == Engine.N64 && api in N64_MIN_API..TREBLE_MAX_API)) && !recovery && !nativeUi
+            // AndroidRelease: a release newer than the newest one known (39+) runs with the rules of 38, not with none - the
+            // Wi-Fi service of an Android 18 firmware disappeared for such a build.
+            (engine == Engine.N64 && AndroidRelease.newestRules(api) in N64_MIN_API..TREBLE_MAX_API)) && !recovery && !nativeUi
 
     /**
      * Whether the settings screen offers Wi-Fi for [img]. The engine stored with an image is only the importer's default (the
