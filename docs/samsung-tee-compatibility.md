@@ -88,3 +88,20 @@ and it must not be treated as a fix for `nwd_tz_open failed`.
   trustlet/session rejection.
 - No security level is overstated.
 - Tests cover more than one Samsung firmware build before advertising general One UI support.
+
+
+## Source inspection (NeoEmu main, 2026-12-12)
+
+The source tree confirms that this is not simply a missing generic old-Android compatibility layer:
+
+- `Engine.kt` selects the universal KK engine for older API levels and the Native ARM64 path for 64-bit guests. The API-specific native layers are installed by `TreeFixer.installNative64()`.
+- The API 31 engine assets include a 64-bit Keymaster 3.0 service and implementation. The API 31 `arm32/` sublayer also contains AOSP software-Keymaster libraries, while the separate `n64-31-own` layer contains a 64-bit software-Keymaster library family.
+- `useSoftwareKeymasterOnPure32()` explicitly returns for non-pure-32 trees. It therefore does not establish that the 64-bit Samsung One UI path is already covered by the 32-bit fallback.
+- `disableTeeKeyMint()` handles the AIDL KeyMint / secure-clock / shared-secret service family. It is not proof that the older HIDL `android.hardware.keymaster@3.0` Samsung TEE service or its Trustonic/Samsung transport is handled.
+- The native `aemu-keymaster-answerer` implementation is documented for a specific Cuttlefish/kiwi remote-keymaster protocol over `/dev/hvc1`; it is not a generic Samsung TEE emulator and must not be wired to Samsung services without protocol evidence.
+
+This narrows the next code investigation to the API 31 64-bit layer selection and the exact Samsung Keymaster service/manifest path. The presence of a software-Keymaster asset in `n64-31-own` is not, by itself, proof that it is ABI-compatible with the imported Samsung vendor tree or safe to activate. Do not enable it until the service's ABI, dependencies, VINTF declaration, and reported security level are verified.
+
+## Version-compatibility conclusion
+
+Older Android versions do need generation-matched engine layers, but the reported Samsung error is specifically a secure-world session failure. The correct test is to compare the imported guest's Android API, bitness, Keymaster interface version, and service protocol against the selected engine layer. Do not assume that adding more old Android libraries will resolve a rejected or unavailable TrustZone session.
