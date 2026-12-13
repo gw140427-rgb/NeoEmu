@@ -1138,6 +1138,22 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
             for ((k, v) in derived) if (k !in extraBoot) { overrides[k] = v; log("props: $k=$v (derived from the imported partition properties)") }
         }.onFailure { log("props: imports not read: ${it.message ?: it.cause?.message ?: it.javaClass.name}" + (it.cause?.let { c -> " (cause ${c.javaClass.simpleName})" } ?: "")) }
         overrides.putAll(extraBoot)
+        // Samsung: seed boot-loader properties (see PropImports.samsungBootDefaults) when the firmware is Samsung
+        // and neither settings nor its own prop files define them; empty numeric values kill zygote preload.
+        runCatching {
+            val fw = LinkedHashMap<String, String>()
+            for (rel in PropImports.FILES + listOf("default.prop", "prop.default")) {
+                val f = File(paths.root, rel)
+                if (f.isFile) PropArea.parseProps(f.readText()).forEach { (k, v) -> if (v.isNotEmpty()) fw.putIfAbsent(k, v) }
+            }
+            val brand = fw["ro.product.brand"] ?: fw["ro.product.system.brand"] ?: overrides["ro.product.brand"]
+            if (brand.equals("samsung", ignoreCase = true)) {
+                for ((k, v) in PropImports.samsungBootDefaults(overrides + extraBoot, fw)) {
+                    overrides[k] = v
+                    log("props: $k=$v (Samsung boot-loader default, was unset)")
+                }
+            }
+        }.onFailure { log("props: Samsung boot defaults not seeded: ${it.message}") }
         // Added for AEmulator Plus (2026-12-02): ro.crypto.state. On a phone init's mount_all sets it ("unencrypted" / "encrypted")
         // when it mounts /data; nothing here runs mount_all, so the property stayed unset. MediaTek's /system/bin/bootanimation
         // (RCA RCT6303W87DK, 5.0) reads it in initAudioPath, right after it has made its EGL context: while vold.encryption.type is
@@ -4266,6 +4282,18 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
                                 failure = Msg("system_server died at the end of the boot: its connect to a zygote socket failed with ENOENT (\"Failed to inform zygote of boot_completed\") although the socket files exist, so the boot finished but the system was killed; zygote exited with 137 as a result. Run with strace on to see which path the connect used")
                             if (code == 137 && guestLogHas("WiFi display was requested, but there is no WiFi Direct feature"))
                                 failure = Msg("system_server died in WifiDisplayAdapter: WiFi display is enabled by the firmware but android.hardware.wifi.direct is not declared (zygote exited with 137 as a result)")
+                            // Unknown 137 (e.g. Samsung S9 FVG2: zygote SIGKILL ~6s after start, snippet only):
+                            // surface the first fatal guest-log line so the summary itself carries the cause.
+                            // The engine LMK only kills cached-adj processes, never zygote; 137 here is
+                            // system_server dying first (or host OOM). Only a line about the system process is
+                            // reported: an app's OutOfMemoryError or a lowmemorykiller / "Killed process" entry
+                            // reads the same, and calling that system_server's death would turn a guess into a
+                            // diagnosis. Without such a line the cause stays unestablished.
+                            if (code == 137 && failure?.english?.contains("cause not established") == true) {
+                                val cause = guestLogFirstSystemServerLine()
+                                if (cause != null)
+                                    failure = Msg("zygote exited (code 137) after system_server died; first fatal guest-log line: $cause")
+                            }
                             log("✖ $failure"); setState(State.FAILED)
                         } else if (plannedRestart) {
                             plannedRestart = false
@@ -4724,6 +4752,25 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
             String(b, Charsets.ISO_8859_1)
         }
     }.getOrDefault("")
+
+    /**
+     * First guest-log line that is fatal and about the system process, trimmed for the failure message. The lines that
+     * name the process themselves (a fatal exception in the system process, a zygote exit after system server, a boot
+     * failure) count as they are; a generic marker (OutOfMemoryError, lowmemorykiller, Killed process, Runtime aborting)
+     * only in a line that names system_server as well, since any app's OOM or a kill from the host reads just the same.
+     */
+    private fun guestLogFirstSystemServerLine(window: Long = 3_000_000L): String? {
+        val own = listOf("FATAL EXCEPTION IN SYSTEM PROCESS", "BOOT FAILURE", "Exit zygote because system server")
+        val generic = listOf("OutOfMemoryError", "lowmemorykiller", "Killed process", "Runtime aborting")
+        val namesSystemServer = listOf("system_server", "system server", "SYSTEM PROCESS")
+        return guestLogText(window).lineSequence()
+            .map { it.trim() }
+            .firstOrNull { line ->
+                own.any { line.contains(it) } ||
+                    (namesSystemServer.any { line.contains(it, ignoreCase = true) } && generic.any { line.contains(it) })
+            }
+            ?.take(240)
+    }
 
     private fun guestLogHas(text: String, window: Long = 400_000L): Boolean = runCatching {
         val f = File(paths.root, "dev/log/main")

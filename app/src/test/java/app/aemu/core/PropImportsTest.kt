@@ -32,6 +32,15 @@ class PropImportsTest {
         assertEquals("gen", d["ro.product.brand"])
     }
 
+    @Test fun samsungBootDefaultsSeedOnlyUnset() {
+        val d = PropImports.samsungBootDefaults(
+            mapOf("ro.boot.hwc" to "SKC"),
+            mapOf("ro.product.system.device" to "starlteks", "ro.boot.hwversion" to ""))
+        assertEquals("1", d["ro.boot.hwversion"])
+        assertEquals("starlteks", d["ro.boot.product.hardware.sku"])
+        assertTrue("ro.boot.hwc" !in d)
+    }
+
     @Test fun settingsWin() {
         val r = tree()
         val inf = PropImports.inferBootProps(r, mapOf("ro.boot.product.hardware.sku" to "c3qpa"))
