@@ -4282,6 +4282,18 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
                                 failure = Msg("system_server died at the end of the boot: its connect to a zygote socket failed with ENOENT (\"Failed to inform zygote of boot_completed\") although the socket files exist, so the boot finished but the system was killed; zygote exited with 137 as a result. Run with strace on to see which path the connect used")
                             if (code == 137 && guestLogHas("WiFi display was requested, but there is no WiFi Direct feature"))
                                 failure = Msg("system_server died in WifiDisplayAdapter: WiFi display is enabled by the firmware but android.hardware.wifi.direct is not declared (zygote exited with 137 as a result)")
+                            // Unknown 137 (e.g. Samsung S9 FVG2: zygote SIGKILL ~6s after start, snippet only):
+                            // surface the first fatal guest-log line so the summary itself carries the cause.
+                            // The engine LMK only kills cached-adj processes, never zygote; 137 here is
+                            // system_server dying first (or host OOM), and this line distinguishes them.
+                            if (code == 137 && failure?.english?.contains("cause not established") == true) {
+                                val cause = guestLogFirstLine(listOf(
+                                    "FATAL EXCEPTION IN SYSTEM PROCESS", "BOOT FAILURE",
+                                    "Exit zygote because system server", "Runtime aborting",
+                                    "OutOfMemoryError", "lowmemorykiller", "Killed process"))
+                                if (cause != null)
+                                    failure = Msg("zygote exited (code 137) after system_server died; first fatal guest-log line: $cause")
+                            }
                             log("✖ $failure"); setState(State.FAILED)
                         } else if (plannedRestart) {
                             plannedRestart = false
@@ -4740,6 +4752,13 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
             String(b, Charsets.ISO_8859_1)
         }
     }.getOrDefault("")
+
+    /** First guest-log line containing any marker, trimmed for the failure message. */
+    private fun guestLogFirstLine(markers: List<String>, window: Long = 3_000_000L): String? =
+        guestLogText(window).lineSequence()
+            .map { it.trim() }
+            .firstOrNull { line -> markers.any { line.contains(it) } }
+            ?.take(240)
 
     private fun guestLogHas(text: String, window: Long = 400_000L): Boolean = runCatching {
         val f = File(paths.root, "dev/log/main")
