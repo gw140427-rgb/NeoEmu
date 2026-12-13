@@ -4285,12 +4285,12 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
                             // Unknown 137 (e.g. Samsung S9 FVG2: zygote SIGKILL ~6s after start, snippet only):
                             // surface the first fatal guest-log line so the summary itself carries the cause.
                             // The engine LMK only kills cached-adj processes, never zygote; 137 here is
-                            // system_server dying first (or host OOM), and this line distinguishes them.
+                            // system_server dying first (or host OOM). Only a line about the system process is
+                            // reported: an app's OutOfMemoryError or a lowmemorykiller / "Killed process" entry
+                            // reads the same, and calling that system_server's death would turn a guess into a
+                            // diagnosis. Without such a line the cause stays unestablished.
                             if (code == 137 && failure?.english?.contains("cause not established") == true) {
-                                val cause = guestLogFirstLine(listOf(
-                                    "FATAL EXCEPTION IN SYSTEM PROCESS", "BOOT FAILURE",
-                                    "Exit zygote because system server", "Runtime aborting",
-                                    "OutOfMemoryError", "lowmemorykiller", "Killed process"))
+                                val cause = guestLogFirstSystemServerLine()
                                 if (cause != null)
                                     failure = Msg("zygote exited (code 137) after system_server died; first fatal guest-log line: $cause")
                             }
@@ -4753,12 +4753,24 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
         }
     }.getOrDefault("")
 
-    /** First guest-log line containing any marker, trimmed for the failure message. */
-    private fun guestLogFirstLine(markers: List<String>, window: Long = 3_000_000L): String? =
-        guestLogText(window).lineSequence()
+    /**
+     * First guest-log line that is fatal and about the system process, trimmed for the failure message. The lines that
+     * name the process themselves (a fatal exception in the system process, a zygote exit after system server, a boot
+     * failure) count as they are; a generic marker (OutOfMemoryError, lowmemorykiller, Killed process, Runtime aborting)
+     * only in a line that names system_server as well, since any app's OOM or a kill from the host reads just the same.
+     */
+    private fun guestLogFirstSystemServerLine(window: Long = 3_000_000L): String? {
+        val own = listOf("FATAL EXCEPTION IN SYSTEM PROCESS", "BOOT FAILURE", "Exit zygote because system server")
+        val generic = listOf("OutOfMemoryError", "lowmemorykiller", "Killed process", "Runtime aborting")
+        val namesSystemServer = listOf("system_server", "system server", "SYSTEM PROCESS")
+        return guestLogText(window).lineSequence()
             .map { it.trim() }
-            .firstOrNull { line -> markers.any { line.contains(it) } }
+            .firstOrNull { line ->
+                own.any { line.contains(it) } ||
+                    (namesSystemServer.any { line.contains(it, ignoreCase = true) } && generic.any { line.contains(it) })
+            }
             ?.take(240)
+    }
 
     private fun guestLogHas(text: String, window: Long = 400_000L): Boolean = runCatching {
         val f = File(paths.root, "dev/log/main")

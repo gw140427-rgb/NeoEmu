@@ -617,19 +617,50 @@ class TreeFixer(
         // Samsung audioserver first looks for audio_policy_configuration_sec.xml; when the CSC/vendor copy is
         // missing it falls through several missing files before defaulting (and segfaulted on SM-G960N).
         // If a plain policy exists, offer it under the _sec name too.
+        //
+        // The copy is derived data and audioserver prefers it, so it has to follow its source: a stamp beside it (the
+        // ".aemu" name every other file the fixer derives uses) records the size and CRC32 of the plain policy it was
+        // made from, and a source that changed since (an OTA, a re-import of the firmware) is copied again. A _sec file
+        // without a stamp is the firmware's own: it is never touched, and never removed either.
         runCatching {
             if (!isSamsungFirmware()) return
             for (dir in listOf("vendor/etc", "system/etc", "odm/etc")) {
                 val sec = File(root, "$dir/audio_policy_configuration_sec.xml")
                 val plain = File(root, "$dir/audio_policy_configuration.xml")
-                if (!sec.exists() && plain.isFile) {
-                    plain.copyTo(sec)
-                    sec.setReadable(true, false)
-                    log("audio: copied $dir/audio_policy_configuration.xml to the _sec name Samsung audioserver reads first")
+                val stamp = File(root, "$dir/audio_policy_configuration_sec.xml.aemu")
+                if (!plain.isFile) {
+                    // the policy this copy was made from is gone: so is the copy (a policy of a release the firmware
+                    // no longer has, which audioserver reads before the plain one)
+                    if (stamp.isFile && sec.isFile) {
+                        sec.delete(); stamp.delete()
+                        log("audio: $dir/audio_policy_configuration_sec.xml removed (the plain policy it was copied from is gone)")
+                    }
+                    continue
                 }
+                if (sec.exists() && !stamp.isFile) continue      // the firmware's own policy: not ours to replace
+                val source = fingerprint(plain)
+                if (source.isEmpty()) continue
+                if (sec.isFile && runCatching { stamp.readText().trim() }.getOrDefault("") == source) continue
+                val refreshing = stamp.isFile
+                plain.copyTo(sec, overwrite = true)
+                sec.setReadable(true, false)
+                stamp.writeText(source)
+                stamp.setReadable(true, false)
+                log(if (refreshing) "audio: $dir/audio_policy_configuration_sec.xml refreshed (the plain policy it is copied from changed)"
+                    else "audio: copied $dir/audio_policy_configuration.xml to the _sec name Samsung audioserver reads first")
             }
         }.onFailure { log("audio: cannot seed _sec audio policy: ${it.message}") }
     }
+
+    /** size and CRC32 of [f]: the stamp that says a derived copy still matches the source it was made from */
+    private fun fingerprint(f: File): String = runCatching {
+        val c = java.util.zip.CRC32()
+        f.inputStream().use { i ->
+            val b = ByteArray(1 shl 16)
+            while (true) { val n = i.read(b); if (n < 0) break; c.update(b, 0, n) }
+        }
+        "${f.length()}-${c.value}"
+    }.getOrDefault("")
 
     /**
      * Samsung KitKat AudioFlinger calls open_output_stream at another offset of audio_hw_device than AOSP does (108):
@@ -2151,6 +2182,7 @@ class TreeFixer(
         disableTeeKeyMint()
         disableTeeOemLock()
         dropHalsWithoutService()
+        dropKeymasterVersionsWithNoHost()
         declareOemAudioHal()
         dropOppoHalsWithoutService()
         disableHardwareVibratorHalOfPure32()
@@ -3799,6 +3831,63 @@ class TreeFixer(
         val availableApi31SoftKmAssets = api31SoftKmAssets.filter { EngineAssets.exists(ctx, it) }
         log("keymaster-tee-diag: API31 software-Keymaster candidate assets ${availableApi31SoftKmAssets.size}/${api31SoftKmAssets.size}; candidate only, not activated")
         log("keymaster-tee-diag: Samsung TEE keystore/gatekeeper modules are parked and tzts_daemon is not started; the engine's software keymaster answers (not hardware-backed, no TrustZone is emulated)")
+    }
+
+    /**
+     * Added for AEmulator Plus (2026-12-13). installNative64() sets a suffixed Samsung keymaster host aside
+     * (android.hardware.keymaster@4.0-service.samsung and the like: it opens a TEEGRIS trustlet session, and there is no
+     * secure world here). The firmware's own device manifest still promises IKeymasterDevice for that version, and
+     * hwservicemanager answers a getService() for a declared instance that never registers by waiting for it: keystore2
+     * keeps asking for 4.0 and never reaches the engine's software keymaster 3.0 host that does answer.
+     * dropHalsWithoutService() cannot see this, because it judges packages and this package does have a service (3.0).
+     *
+     * So the declarations of the versions whose host went aside are dropped here, and only when no host of the package
+     * serves that version any more: a version another host serves, and 3.0 (the engine's), stay. This runs after
+     * dropHalsWithoutService(), which puts the firmware's own fragments back first, so a manifest that comes back is
+     * judged again on every start.
+     */
+    private fun dropKeymasterVersionsWithNoHost() {
+        if (!kernel.treble || !isSamsungFirmware()) return
+        // the host installNative64() sets aside: a suffixed name, exactly the pattern it matches
+        val asideHost = Regex("^android\\.hardware\\.keymaster@([0-9.]+)-service\\..+$")
+        // what a host still in the tree serves (a plain or suffixed name: android.hardware.keymaster@3.0-service,
+        // ...@4.0-service.samsung, ...@4.0-service-qti: any keymaster program left counts its version as served)
+        val host = Regex("^android\\.hardware\\.keymaster@([0-9.]+).*-service.*$")
+        val binDirs = listOf("vendor/bin/hw", "system/vendor/bin/hw", "odm/bin/hw", "system/bin/hw")
+        val served = binDirs.flatMap { d -> File(root, d).list().orEmpty().filter { host.matches(it) } }
+            .mapNotNull { host.find(it)?.groupValues?.get(1) }.toSet()
+        // (a host set aside by an earlier start is still evidence: its declaration goes again if a manifest comes back)
+        val parkedNames = File(root, "system/.aemu-parked").list().orEmpty().map { it.substringAfterLast('#') }
+        val gone = parkedNames.mapNotNull { asideHost.find(it)?.groupValues?.get(1) }.toSet() - served
+        if (gone.isEmpty()) return
+        val hal = Regex("[ \\t]*<hal\\b[^>]*>.*?</hal>[ \\t]*\\r?\\n?", RegexOption.DOT_MATCHES_ALL)
+        val name = Regex("<name>\\s*android\\.hardware\\.keymaster\\s*</name>")
+        val version = Regex("<version>\\s*([0-9.]+)\\s*</version>")
+        val fragDirs = listOf("vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest", "odm/etc/vintf/manifest")
+        val origDir = File(root, "system/.aemu-vintf-orig")
+        val files = listOf("vendor/etc/vintf/manifest.xml", "vendor/manifest.xml", "system/vendor/manifest.xml",
+            "system/vendor/etc/vintf/manifest.xml", "odm/etc/vintf/manifest.xml", "system/odm/etc/vintf/manifest.xml").map { File(root, it) } +
+            skuManifests() + fragDirs.flatMap { d -> File(root, d).listFiles()?.filter { it.name.endsWith(".xml") }.orEmpty() }
+        val seen = HashSet<String>()
+        for (f in files) {
+            if (!f.isFile || !seen.add(runCatching { f.canonicalPath }.getOrDefault(f.path))) continue
+            runCatching {
+                val dropped = ArrayList<String>()
+                val out = hal.replace(f.readText()) { m ->
+                    val block = m.value
+                    if (!name.containsMatchIn(block)) return@replace block
+                    // a block may list several versions: it goes only when every one of them has no host
+                    val versions = version.findAll(block).map { it.groupValues[1] }.toList()
+                    if (versions.isNotEmpty() && versions.all { it in gone }) { dropped += versions.joinToString("/"); "" } else block
+                }
+                if (dropped.isEmpty()) return@runCatching
+                if (f.parentFile?.relativeTo(root)?.path in fragDirs) backupOnce(f, File(origDir, f.relativeTo(root).path.replace('/', '#')))
+                f.setWritable(true)
+                f.writeText(out)
+                f.setReadable(true, false)
+                log("${f.relativeTo(root).path}: keymaster ${dropped.distinct().joinToString()} declaration dropped (its host is set aside; the engine's software keymaster 3.0 is the one that answers)")
+            }.onFailure { log("${f.name}: keymaster declarations not checked: ${it.message}") }
+        }
     }
 
     private fun useSoftwareKeymasterOnPure32() {
@@ -5734,7 +5823,7 @@ class TreeFixer(
         val ours = cam.isFile && sameContent(asset, cam)
         // 2.3: the service must not use the bare C symbol; 2.0 - 2.2: it must, and nothing else from the firmware's libcamera
         // (Samsung's QualcommCameraHardware class, libseccameraadaptor) may be needed, or mediaserver dies at link time
-        val wantsC = text?.contains("^@openCameraHardware^@") ?: !CameraSupport.legacyUsesCSymbol(img.api)
+        val wantsC = text?.contains("\u0000openCameraHardware\u0000") ?: !CameraSupport.legacyUsesCSymbol(img.api)
         val fits = text != null && wantsC == CameraSupport.legacyUsesCSymbol(img.api) &&
             !((CameraSupport.legacyUsesCSymbol(img.api) || img.api >= CameraSupport.HONEYCOMB_MIN_API) && (text.contains("_ZN7android22QualcommCameraHardware") ||
                 File(root, "system/lib/libseccameraadaptor.so").isFile))
@@ -6231,7 +6320,7 @@ class TreeFixer(
         // Only for the HAL_* interface of 2.3 (API 9-10): the stub exports nothing else. Samsung's 2.1/2.2 (and 2.3 with
         // libseccameraadaptor) link libcameraservice against the C symbol openCameraHardware, which the stub lacks, so
         // mediaserver dies at link time ("cannot locate 'openCameraHardware'") — those keep their own libcamera.so.
-        // The bare C symbol only: a dynamic-symbol entry is NUL-separated, so "^@openCameraHardware^@" is the 2.1/2.2 function,
+        // The bare C symbol only: a dynamic-symbol entry is NUL-separated, so "\u0000openCameraHardware\u0000" is the 2.1/2.2 function,
         // while 2.3's "HAL_openCameraHardware" (the interface the stub does export) must not count. A plain contains() matched both
         // and kept the stub off every 2.3 firmware (Sony LT15i: mediaserver died in HAL_getNumberOfCameras, "Failed to lookup RPC client").
         fun needsLegacyCameraSymbol(): Boolean = listOf("libcameraservice.so", "libseccameraadaptor.so").any { n ->
@@ -6242,7 +6331,7 @@ class TreeFixer(
             // code 255, restarted 12 times). Such a firmware keeps its own libcamera.so, like the openCameraHardware ones.
             f.isFile && runCatching {
                 val t = String(f.readBytes(), Charsets.ISO_8859_1)
-                t.contains("^@openCameraHardware^@") || t.contains("_ZN7android22QualcommCameraHardware")
+                t.contains("\u0000openCameraHardware\u0000") || t.contains("_ZN7android22QualcommCameraHardware")
             }.getOrDefault(false)
         }
         val stubOk = img.api in 9..10 && !htc && !needsLegacyCameraSymbol()
