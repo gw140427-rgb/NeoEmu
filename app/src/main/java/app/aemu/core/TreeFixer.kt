@@ -595,9 +595,18 @@ class TreeFixer(
         runCatching {
             val samsung = isSamsungFirmware()
             val f = File(root, "system/csc/customer.xml")
-            if (!samsung || f.exists() || !File(root, "system/app").isDirectory) return
+            if (!samsung || !File(root, "system/app").isDirectory) return
             f.parentFile?.mkdirs()
-            f.writeText("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CustomerData>\n  <GeneralInfo>\n  </GeneralInfo>\n  <Settings>\n  </Settings>\n</CustomerData>\n")
+            // sales_code.dat missing made AT_Distributor fail and left CSC properties empty
+            // (SM-G960N 2026-12-13); seed a neutral code only when no real CSC is present.
+            val sales = File(root, "system/csc/sales_code.dat")
+            if (!sales.exists()) {
+                sales.writeText("KOO\n")
+                sales.setReadable(true, false)
+                log("csc: wrote /system/csc/sales_code.dat (KOO, no CSC partition imported)")
+            }
+            if (f.exists()) return
+            f.writeText("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CustomerData>\n  <GeneralInfo>\n    <SalesCode>KOO</SalesCode>\n  </GeneralInfo>\n  <Settings>\n  </Settings>\n</CustomerData>\n")
             f.setReadable(true, false)
             f.parentFile?.setReadable(true, false); f.parentFile?.setExecutable(true, false)
             log("csc: wrote an empty /system/csc/customer.xml (Samsung Messaging needs the file)")
