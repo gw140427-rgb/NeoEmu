@@ -1,0 +1,24 @@
+name: Attach release asset
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+      tag:
+        required: true
+      asset_name:
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "${{ inputs.run_id }}" -R "$GITHUB_REPOSITORY" -n neoemu-debug-apk
+          cp app-debug.apk "${{ inputs.asset_name }}"
+          sha256sum "${{ inputs.asset_name }}"
+          gh release upload "${{ inputs.tag }}" "${{ inputs.asset_name }}" -R "$GITHUB_REPOSITORY" --clobber
