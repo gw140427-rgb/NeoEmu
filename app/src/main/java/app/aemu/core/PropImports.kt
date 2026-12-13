@@ -86,6 +86,23 @@ object PropImports {
         return out
     }
 
+    /**
+     * Samsung boot-loader properties that nothing supplies here. On SM-G960N (Android 10) the guest died in
+     * SystemServiceRegistry.<clinit> with NumberFormatException for "" while ro.boot.hwc / ro.boot.hwversion /
+     * ro.boot.product.hardware.sku were all unset and system/build.prop imported the missing /efs/factory.prop.
+     * Seed harmless defaults only for keys neither the settings nor the firmware define; a typed value wins.
+     */
+    fun samsungBootDefaults(known: Map<String, String>, firmware: Map<String, String>): LinkedHashMap<String, String> {
+        val defaults = linkedMapOf(
+            "ro.boot.hwversion" to "1",
+            "ro.boot.hwc" to "GL",
+            "ro.boot.product.hardware.sku" to (firmware["ro.product.device"] ?: firmware["ro.product.system.device"] ?: "samsung"),
+        )
+        val out = LinkedHashMap<String, String>()
+        for ((k, v) in defaults) if (known[k].isNullOrEmpty() && firmware[k].isNullOrEmpty()) out[k] = v
+        return out
+    }
+
     class Result(val props: LinkedHashMap<String, String>, val notes: List<String>)
 
     /**

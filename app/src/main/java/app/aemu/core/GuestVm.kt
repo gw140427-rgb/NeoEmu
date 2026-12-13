@@ -1138,6 +1138,22 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
             for ((k, v) in derived) if (k !in extraBoot) { overrides[k] = v; log("props: $k=$v (derived from the imported partition properties)") }
         }.onFailure { log("props: imports not read: ${it.message ?: it.cause?.message ?: it.javaClass.name}" + (it.cause?.let { c -> " (cause ${c.javaClass.simpleName})" } ?: "")) }
         overrides.putAll(extraBoot)
+        // Samsung: seed boot-loader properties (see PropImports.samsungBootDefaults) when the firmware is Samsung
+        // and neither settings nor its own prop files define them; empty numeric values kill zygote preload.
+        runCatching {
+            val fw = LinkedHashMap<String, String>()
+            for (rel in PropImports.FILES + listOf("default.prop", "prop.default")) {
+                val f = File(paths.root, rel)
+                if (f.isFile) PropArea.parseProps(f.readText()).forEach { (k, v) -> if (v.isNotEmpty()) fw.putIfAbsent(k, v) }
+            }
+            val brand = fw["ro.product.brand"] ?: fw["ro.product.system.brand"] ?: overrides["ro.product.brand"]
+            if (brand.equals("samsung", ignoreCase = true)) {
+                for ((k, v) in PropImports.samsungBootDefaults(overrides + extraBoot, fw)) {
+                    overrides[k] = v
+                    log("props: $k=$v (Samsung boot-loader default, was unset)")
+                }
+            }
+        }.onFailure { log("props: Samsung boot defaults not seeded: ${it.message}") }
         // Added for AEmulator Plus (2026-12-02): ro.crypto.state. On a phone init's mount_all sets it ("unencrypted" / "encrypted")
         // when it mounts /data; nothing here runs mount_all, so the property stayed unset. MediaTek's /system/bin/bootanimation
         // (RCA RCT6303W87DK, 5.0) reads it in initAudioPath, right after it has made its EGL context: while vold.encryption.type is

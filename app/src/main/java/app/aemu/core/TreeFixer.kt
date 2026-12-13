@@ -409,6 +409,7 @@ class TreeFixer(
         audioPolicy()
         audioOpenSlot()
         seedSamsungCsc()
+        seedSamsungAudioPolicySec()
         qemuAudioPolicy()
         engineAudioEffects()
         qtaguid()
@@ -601,6 +602,24 @@ class TreeFixer(
             f.parentFile?.setReadable(true, false); f.parentFile?.setExecutable(true, false)
             log("csc: wrote an empty /system/csc/customer.xml (Samsung Messaging needs the file)")
         }.onFailure { log("csc: cannot write customer.xml: ${it.message}") }
+    }
+
+    private fun seedSamsungAudioPolicySec() {
+        // Samsung audioserver first looks for audio_policy_configuration_sec.xml; when the CSC/vendor copy is
+        // missing it falls through several missing files before defaulting (and segfaulted on SM-G960N).
+        // If a plain policy exists, offer it under the _sec name too.
+        runCatching {
+            if (!isSamsungFirmware()) return
+            for (dir in listOf("vendor/etc", "system/etc", "odm/etc")) {
+                val sec = File(root, "$dir/audio_policy_configuration_sec.xml")
+                val plain = File(root, "$dir/audio_policy_configuration.xml")
+                if (!sec.exists() && plain.isFile) {
+                    plain.copyTo(sec)
+                    sec.setReadable(true, false)
+                    log("audio: copied $dir/audio_policy_configuration.xml to the _sec name Samsung audioserver reads first")
+                }
+            }
+        }.onFailure { log("audio: cannot seed _sec audio policy: ${it.message}") }
     }
 
     /**
