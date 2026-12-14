@@ -58,8 +58,8 @@ android {
         // 28: гостевые бинарники запускаются из каталога данных приложения (W^X для targetSdk>=29)
         //noinspection ExpiredTargetSdkVersion
         targetSdk = 28
-        versionCode = 321 // NeoEmu 1.0.0-neo (AEmulator Plus 320 + 1)
-        versionName = "1.0.0-neo" // NeoEmu release; the AEmulator Plus numbering was 0.0.0.3.20
+        versionCode = 323 // NeoEmu 1.0.3-neo (S9 CSC + A21s HAL test build; above main's 322 so installs are distinguishable)
+        versionName = "1.0.3-neo" // NeoEmu release; the AEmulator Plus numbering was 0.0.0.3.20
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
