@@ -105,6 +105,12 @@ object PropImports {
             "ro.csc.country_code" to "KOREA",
             "ro.csc.countryiso_code" to "KR",
             "persist.sys.sales_code" to "KOO",
+            // Same CSC identity under the other names Samsung framework code reads (OMC era):
+            // any of these left empty can feed the same numeric parse in SystemServiceRegistry.
+            "persist.sys.csc.sales_code" to "KOO",
+            "ro.omc.sales_code" to "KOO",
+            "ro.csc.omc_code" to "KOO",
+            "ro.boot.sales_code" to "KOO",
             "ro.build.changelist" to (firmware["ro.build.changelist"] ?: "0"),
         )
         val out = LinkedHashMap<String, String>()
