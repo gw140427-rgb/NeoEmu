@@ -192,12 +192,22 @@ object InitPlan {
         }
         // вендорские демоны: system_server прошивок Samsung/HTC/LG ждёт их службы (tvout и т.п.)
         val known = ORDER.flatMap { listOf(it.name) + it.alt }.toSet() + setOf("surfaceflinger")
+        // Added for NeoEmu (2026-12-14): the HALs the device manifest in the tree declares right now.
+        // TreeFixer parks the board's VINTF fragments (manifestFragmentsAside) and installs the engine's
+        // manifest, which lists only the HALs the engine serves; the board's other HAL services still
+        // had rc entries here and were started, hwservicemanager refused every registration
+        // ("Check failed: drmFactory->registerAsService(\"clearkey\") == android::NO_ERROR", exit 134,
+        // restarted for ever: Galaxy A21s One UI 4.1 / API 31, drm clearkey/widevine, cas, memtrack,
+        // usb, Samsung light/hyper/power, wifi). A /bin/hw service whose package (and version) the
+        // manifest no longer declares is not started: it could never register anyway. The plan is
+        // rebuilt at every boot after TreeFixer.fixup(), so this judges the manifest as it stands.
+        val declaredHals = declaredHals(root)
         val extras = rc.services.values.filter { sv ->
             val bin = sv.argv.first()
             val base = bin.substringAfterLast('/')
             // (a HAL marked oneshot is one its client restarts: the audio service)
             (!sv.disabled || isStartedDisabledHal(sv)) && (!sv.oneshot || bin.substringBeforeLast('/').endsWith("/bin/hw") || isOplusMmList(bin)) && sv.cls != "charger" && !isLpm(sv.name, base, sv.cls) &&
-                sv.name !in known && sv.name !in SKIP && base !in SKIP_BIN &&
+                sv.name !in known && sv.name !in SKIP && base !in SKIP_BIN && halServiceDeclared(sv, declaredHals) &&
                 // префиксом совпадают только явные «xxx_» и длинные имена: иначе «sh» отсекал бы shelld (MIUI) и т.п.
                 // Samsung's sensorhubservice is a binder service system_server waits for without a timeout (S4/S5 TouchWiz), not a sensor daemon
                 (base == "sensorhubservice" || SKIP_BIN.none { base == it || ((it.endsWith("_") || it.length >= 5) && base.startsWith(it)) }) && !base.endsWith(".sh") &&
@@ -319,6 +329,85 @@ object InitPlan {
     }
 
     private fun isStartedDisabledHal(sv: RcService) = isThermalHal(sv) || isVibratorHal(sv) || isWifiHal(sv)
+
+    /** One HAL package of a device manifest: the HIDL versions declared for it, and whether an AIDL entry declares it. */
+    internal data class HalDecl(val versions: List<Pair<Int, Int>> = emptyList(), val aidl: Boolean = false)
+
+    /**
+     * The HAL packages the device manifests in the tree declare, or null when there is no readable
+     * manifest at all (a pre-Treble tree: nothing to judge by, every service is left as it was).
+     * The monolithic manifests, the fragments and the SKU manifests are all read, as libvintf does.
+     */
+    internal fun declaredHals(root: File): Map<String, HalDecl>? {
+        val files = ArrayList<File>()
+        for (d in listOf("vendor", "system/vendor", "odm")) {
+            files += File(root, "$d/etc/vintf/manifest.xml")
+            files += File(root, "$d/manifest.xml")
+            File(root, "$d/etc/vintf/manifest").listFiles()?.filter { it.isFile && it.name.endsWith(".xml") }?.let { files += it }
+            File(root, "$d/etc/vintf").listFiles()
+                ?.filter { it.isFile && it.name.startsWith("manifest_") && it.name.endsWith(".xml") }?.let { files += it }
+        }
+        val halBlock = Regex("<hal\\b[^>]*>.*?</hal>", RegexOption.DOT_MATCHES_ALL)
+        val halName = Regex("<name>\\s*([^<\\s]+)\\s*</name>")
+        val halFormat = Regex("<hal\\b[^>]*\\bformat=\"([a-z]+)\"")
+        val halVersion = Regex("<version>\\s*(\\d+)\\.(\\d+)\\s*</version>")
+        val halFqname = Regex("<fqname>\\s*@(\\d+)\\.(\\d+)::")
+        val out = LinkedHashMap<String, HalDecl>()
+        val seen = HashSet<String>()
+        var read = false
+        for (f in files) {
+            if (!f.isFile || !seen.add(runCatching { f.canonicalPath }.getOrDefault(f.path))) continue
+            val text = runCatching { f.readText() }.getOrNull() ?: continue
+            read = true
+            for (m in halBlock.findAll(text)) {
+                val name = halName.find(m.value)?.groupValues?.get(1) ?: continue
+                val versions = (halVersion.findAll(m.value) + halFqname.findAll(m.value))
+                    .map { it.groupValues[1].toInt() to it.groupValues[2].toInt() }.toList()
+                val aidl = halFormat.find(m.value)?.groupValues?.get(1) == "aidl"
+                val prev = out[name]
+                out[name] = HalDecl((prev?.versions.orEmpty() + versions).distinct(), (prev?.aidl ?: false) || aidl)
+            }
+        }
+        return if (read) out else null
+    }
+
+    /**
+     * Whether a /bin/hw service may register under the manifest [declared] describes. Only a program
+     * named after its package is judged ("android.hardware.drm@1.4-service.clearkey",
+     * "vendor.samsung.hardware.light-service", "android.hardware.audio.service"); anything else, and
+     * everything outside /bin/hw, is left alone. The thermal/vibrator/wifi HALs above are exempt:
+     * they are started on purpose for a client that waits without a timeout, on releases whose
+     * service manager takes their registration with the declaration parked or restored elsewhere.
+     */
+    internal fun halServiceDeclared(sv: RcService, declared: Map<String, HalDecl>?): Boolean {
+        if (declared == null || isStartedDisabledHal(sv)) return true
+        val bin = sv.argv.firstOrNull() ?: return true
+        if (!bin.substringBeforeLast('/').endsWith("/bin/hw")) return true
+        val base = bin.substringAfterLast('/')
+        val hidl = Regex("^(.+?)@(\\d+)\\.(\\d+)-service.*$").matchEntire(base)
+        val pkg: String
+        val version: Pair<Int, Int>?
+        if (hidl != null) {
+            pkg = hidl.groupValues[1]
+            version = hidl.groupValues[2].toInt() to hidl.groupValues[3].toInt()
+        } else {
+            // the AIDL spellings: "<package>-service[.vendor]", "<package>.service[.vendor]"
+            val aidl = Regex("^(.+?)(?:-service|\\.service)(?:[.-].*)?$").matchEntire(base) ?: return true
+            pkg = aidl.groupValues[1]
+            if ('.' !in pkg) return true
+            version = null
+        }
+        // an exact entry, or a sub-package of one (android.hardware.audio.service serves the
+        // android.hardware.audio.core declaration, and the other way round for a board's spelling)
+        val decl = declared[pkg]
+            ?: declared.entries.firstOrNull { (n, _) -> n.startsWith("$pkg.") || pkg.startsWith("$n.") }?.value
+            ?: return false
+        if (version == null || decl.aidl || decl.versions.isEmpty()) return true
+        // A service newer than every declared version is refused (drm@1.4 under a 1.0 declaration,
+        // keymaster@4.0 under 3.0). An older binary name is not judged: the engine's audio host is
+        // "audio@2.0-service" and registers the declared 7.0 implementation it hosts.
+        return decl.versions.any { (maj, min) -> maj > version.first || (maj == version.first && min >= version.second) }
+    }
 
     /** Службы init, которые не запускаем: их роль играет хост, или они лезут в железо. */
     /**
