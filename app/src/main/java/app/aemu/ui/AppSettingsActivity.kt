@@ -92,8 +92,10 @@ import app.aemu.R
 /** Modified for AEmulator Sunset on 2026-09-30: fork links and attribution.
  * Modified for AEmulator Plus on 2026-10-04: Plus links; Sunset and original credited as upstream. */
 object Links {
-    const val GITHUB = "https://github.com/somerandomusernam2/AEmulator-Plus"
-    const val AUTHOR = "https://github.com/somerandomusernam2"
+    // NeoEmu 2026-12-14: these pointed at the upstream fork (somerandomusernam2/AEmulator-Plus), so "GitHub" in the
+    // settings and "View on GitHub" in the update dialog opened a repository that has nothing to do with this build.
+    const val GITHUB = app.aemu.update.AppUpdateManager.GITHUB_REPO_URL
+    const val AUTHOR = "https://github.com/gw140427-rgb"
     const val PLUS = "https://github.com/somerandomusernam2/AEmulator-Plus"
     const val SUNSET = "https://github.com/drel4/AEmulator-Sunset"
     const val UPSTREAM = "https://github.com/uxazu/AEmulator"
@@ -171,6 +173,7 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
     }
 
     fun startDownload(rel: ReleaseInfo) {
+        if (downloadJob?.isActive == true) return
         updateState = UpdateState.Downloading(rel, 0f, 0L, rel.sizeBytes)
         downloadJob = scope.launch {
             try {
@@ -178,7 +181,8 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
                     updateState = UpdateState.Downloading(rel, progress, downloaded, total)
                 }
                 updateState = UpdateState.ReadyToInstall(rel, file)
-                AppUpdateManager.installApk(ctx, file)
+                if (AppUpdateManager.installApk(ctx, file) == AppUpdateManager.InstallResult.NEEDS_PERMISSION)
+                    updateState = UpdateState.Error(ctx.getString(R.string.update_needs_permission))
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
                     updateState = UpdateState.Error(e.userMessageOrNull(ctx) ?: ctx.getString(R.string.update_download_failed_generic))
@@ -315,9 +319,9 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
 
             item {
                 Section(stringResource(R.string.as_links)) {
-                    Row_(Icons.Rounded.Person, stringResource(R.string.as_author), "somerandomusername2") { open(Links.AUTHOR) }
+                    Row_(Icons.Rounded.Person, stringResource(R.string.as_author), "gw140427-rgb") { open(Links.AUTHOR) }
                     Row_(Icons.Rounded.History, stringResource(R.string.as_orig), "t.me/istratiit_ech") { open(Links.ORIGINAL) }
-                    Row_(Icons.Rounded.Code, stringResource(R.string.as_github), "github.com/somerandomusernam2/AEmulator-Plus") { open(Links.GITHUB) }
+                    Row_(Icons.Rounded.Code, stringResource(R.string.as_github), "github.com/gw140427-rgb/NeoEmu") { open(Links.GITHUB) }
                     Row_(Icons.Rounded.History, stringResource(R.string.as_upstream_row, "AEmulator Plus"), "github.com/somerandomusernam2/AEmulator-Plus") { open(Links.PLUS) }
                     Row_(Icons.Rounded.History, stringResource(R.string.as_upstream_row, "AEmulator Sunset"), "github.com/drel4/AEmulator-Sunset") { open(Links.SUNSET) }
                     Row_(Icons.Rounded.History, stringResource(R.string.as_original_row, "AEmulator"), "github.com/uxazu/AEmulator") { open(Links.UPSTREAM) }
@@ -377,7 +381,10 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
             downloadJob?.cancel()
             updateState = UpdateState.Idle
         },
-        onInstall = { file -> AppUpdateManager.installApk(ctx, file) },
+        onInstall = { file ->
+            if (AppUpdateManager.installApk(ctx, file) == AppUpdateManager.InstallResult.NEEDS_PERMISSION)
+                updateState = UpdateState.Error(ctx.getString(R.string.update_needs_permission))
+        },
         onOpenUrl = { url -> open(url) }
     )
 }

@@ -928,4 +928,5 @@
     <string name="nfc_log_empty">아직 없습니다. 게스트의 출력(쓰기, 보내기 또는 태그에 요청하는 내용)이 여기에 표시됩니다.</string>
     <string name="nfc_copy">복사</string>
     <string name="nfc_clear">지우기</string>
+    <string name="delete_running">먼저 실행 중인 시스템을 종료하세요.</string>
 </resources>

@@ -369,6 +369,7 @@ class TreeFixer(
         // 2026-11-22: a Google ExtServices config overlay on an AOSP ExtServices module: see parkExtServicesOverlayMismatch
         runCatching { parkExtServicesOverlayMismatch() }.onFailure { log("ext services overlay: ${it.message}") }
         parkUnreadableVintfLinks()
+        runCatching { restoreFirmwareHealthDeclarations() }.onFailure { log("vintf: health declarations not restored: ${it.message}") }
         swapMtkAudioHal()
         // Modified for AEmulator Plus (2026-11-06): say which jars the VM gets beyond the firmware's own list, or why none
         BootClasspathRepair.forget(root)
@@ -4221,6 +4222,83 @@ class TreeFixer(
             f.setReadable(true, false)
             log("vintf: the firmware has no device manifest, an empty one (target-level $level) is written to vendor/etc/vintf/manifest.xml so that the HAL declarations of the fragment directory count")
         }.onFailure { log("vintf: device manifest not written: ${it.message}") }
+    }
+
+    private val FRAG_FIRMWARE_HEALTH = "aemu-firmware-health.xml"
+
+    /**
+     * Added for NeoEmu (2026-12-14). A vendor's own health HAL (Samsung's One UI: /vendor/bin/hw/android.hardware.health@2.0-service.samsung,
+     * which registers vendor.samsung.hardware.health@1.0::ISehHealth/sehhealth and android.hardware.health@2.0::IHealth/sehhealth) is not one
+     * of the HALs the engine serves, so its device manifest declarations were lost when installNative64() put the engine's manifest in
+     * place of the firmware's (the firmware's own is kept in system/.aemu-parked). Android 10's libhidl asks hwservicemanager for the
+     * transport of a descriptor before it asks for the service, and an undeclared descriptor answers EMPTY: getService() returns null
+     * without a lookup ("getTransport: Cannot find entry vendor.samsung.hardware.health@1.0::ISehHealth/sehhealth in either framework or
+     * device manifest"). system_server's BatteryService (One UI: instances [sehhealth, backup]) then throws NoSuchElementException from
+     * onStart and zygote follows it down (exit 137, the device never boots).
+     *
+     * So the declarations the tree has lost are put back, from the firmware's own manifest that was kept aside: only the health HALs,
+     * only the interface instances nothing declares any more, in a fragment of their own (vendor/etc/vintf/manifest/aemu-firmware-health.xml,
+     * which libvintf reads on top of the engine's manifest from API 29; older releases get them in the monolithic manifest). Runs on every
+     * start, so a tree imported before this existed is repaired without a re-import, and the firmware's files are never modified.
+     */
+    private fun restoreFirmwareHealthDeclarations() {
+        if (engine != Engine.N64 || !kernel.treble || img.arch.foreign) return
+        // only a firmware with its own vendor side has its manifest replaced (a GSI keeps whatever the engine brought)
+        if (!File(root, "vendor/build.prop").isFile) return
+        // only where a health service of the firmware's own is what can run (the engine's stand-in is the goldfish one of a GSI)
+        val ownHealthService = listOf("vendor/bin/hw", "system/vendor/bin/hw")
+            .flatMap { d -> File(root, d).listFiles().orEmpty().filter { it.isFile } }
+            .any { f -> "health" in f.name && "-service" in f.name && !isEngineX86File("vendor#bin#hw#${f.name}", f) &&
+                !f.name.startsWith("android.hardware.health@2.0-service.goldfish") }
+        if (!ownHealthService) {
+            // a fragment an earlier start wrote is kept only while the service that serves it is in the tree
+            val stale = File(root, "vendor/etc/vintf/manifest/$FRAG_FIRMWARE_HEALTH")
+            if (stale.isFile && stale.delete()) log("vintf: $FRAG_FIRMWARE_HEALTH removed (no health service of the firmware's own in the tree)")
+            return
+        }
+        // the firmware's own device manifest, kept aside when the engine's was put in its place
+        val aside = listOf("system/.aemu-parked", "system/.aemu-vintf-orig")
+        val names = listOf("vendor#etc#vintf#manifest.xml", "vendor#manifest.xml", "system#vendor#etc#vintf#manifest.xml", "system#vendor#manifest.xml")
+        val original = aside.flatMap { d -> names.map { File(root, "$d/$it") } }.firstOrNull { it.isFile } ?: return
+        val origText = runCatching { original.readText() }.getOrNull() ?: return
+        val liveFiles = listOf("vendor/etc/vintf/manifest.xml", "vendor/manifest.xml", "system/vendor/etc/vintf/manifest.xml",
+            "system/vendor/manifest.xml", "odm/etc/vintf/manifest.xml").map { File(root, it) } +
+            listOf("vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest").flatMap { d ->
+                File(root, d).listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".xml") && it.name != FRAG_FIRMWARE_HEALTH }
+            }
+        val liveText = liveFiles.filter { it.isFile }.joinToString("\n") { runCatching { it.readText() }.getOrDefault("") }
+        val frag = File(root, "vendor/etc/vintf/manifest/$FRAG_FIRMWARE_HEALTH")
+        if (img.api >= 29) {
+            val body = VintfHealthDeclarations.missingHealthBlocks(origText, liveText)
+            if (body.isBlank()) {
+                if (frag.isFile) { frag.delete(); log("vintf: $FRAG_FIRMWARE_HEALTH removed (the device manifest declares the firmware's health HALs again)") }
+                return
+            }
+            if (frag.isFile && runCatching { frag.readText() }.getOrDefault("x") == body) return
+            runCatching {
+                frag.parentFile?.mkdirs()
+                frag.setWritable(true)
+                frag.writeText(body)
+                frag.setReadable(true, false)
+                log("vintf: the firmware's own health HAL declarations are back in $FRAG_FIRMWARE_HEALTH (the engine's device manifest replaced the firmware's, and BatteryService asks the vendor health service for them)")
+            }.onFailure { log("vintf: $FRAG_FIRMWARE_HEALTH could not be written: ${it.message}") }
+            return
+        }
+        // Android 9 and older read the monolithic manifest only (the fragment directory is an Android 10 feature)
+        val body = VintfHealthDeclarations.missingHealthBlocksForMonolithic(origText, liveText)
+        if (body.isBlank()) return
+        for (rel in listOf("vendor/etc/vintf/manifest.xml", "system/vendor/etc/vintf/manifest.xml", "odm/etc/vintf/manifest.xml")) {
+            val f = File(root, rel)
+            if (!f.isFile) continue
+            runCatching {
+                val text = f.readText()
+                if (text.contains(body.trim())) return@runCatching
+                val at = text.lastIndexOf("</manifest>")
+                if (at < 0) return@runCatching
+                f.setWritable(true); f.writeText(text.substring(0, at) + body + text.substring(at)); f.setReadable(true, false)
+                log("$rel: the firmware's own health HAL declarations are back (the monolithic manifest is the only one Android ${img.api} reads)")
+            }.onFailure { log("$rel: health declarations could not be added: ${it.message}") }
+        }
     }
 
     private val FRAG_GRALLOC2 = "aemu.graphics.gralloc2.xml"

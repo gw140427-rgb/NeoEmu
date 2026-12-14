@@ -115,6 +115,7 @@ import app.aemu.AppPrefs
 import app.aemu.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.List
 import android.content.Context
 import androidx.compose.foundation.border
@@ -281,10 +282,13 @@ fun Library(model: LibraryModel) {
         if (app.aemu.AppPrefs.autoCheckUpdates(ctx)) {
             val now = System.currentTimeMillis()
             if (now - app.aemu.AppPrefs.lastUpdateCheck(ctx) > 3600_000L) {
-                app.aemu.AppPrefs.setLastUpdateCheck(ctx, now)
+                // NeoEmu 2026-12-14: the time of the check was stored BEFORE the request, so a check that failed (offline, GitHub's
+                // rate limit) kept the next one away for an hour. It is stored when the request came back now.
                 val res = AppUpdateManager.checkLatestRelease()
+                if (res.isSuccess) app.aemu.AppPrefs.setLastUpdateCheck(ctx, now)
                 res.getOrNull()?.let { rel ->
-                    if (AppUpdateManager.isNewerVersion(rel.versionName, BuildConfig.VERSION_NAME)) {
+                    if (AppUpdateManager.isNewerVersion(rel.versionName, BuildConfig.VERSION_NAME) &&
+                        app.aemu.AppPrefs.skippedUpdate(ctx) != rel.tagName) {
                         updateState = UpdateState.Available(rel)
                     }
                 }
@@ -292,7 +296,31 @@ fun Library(model: LibraryModel) {
         }
     }
 
+    /** A check the person asked for (top bar): unlike the automatic one it always answers, up to date included. */
+    fun checkForUpdatesNow() {
+        if (updateState is UpdateState.Checking || updateState is UpdateState.Downloading) return
+        updateState = UpdateState.Checking
+        scope.launch {
+            val res = AppUpdateManager.checkLatestRelease()
+            res.fold(
+                onSuccess = { rel ->
+                    updateState = when {
+                        rel == null -> UpdateState.UpToDate(BuildConfig.VERSION_NAME, "")
+                        AppUpdateManager.isNewerVersion(rel.versionName, BuildConfig.VERSION_NAME) -> UpdateState.Available(rel)
+                        else -> UpdateState.UpToDate(BuildConfig.VERSION_NAME, rel.tagName)
+                    }
+                    if (rel != null) app.aemu.AppPrefs.setLastUpdateCheck(ctx, System.currentTimeMillis())
+                },
+                onFailure = { e ->
+                    updateState = UpdateState.Error(e.userMessageOrNull(ctx) ?: ctx.getString(R.string.update_network_error))
+                }
+            )
+        }
+    }
+
     fun startDownload(rel: ReleaseInfo) {
+        // NeoEmu 2026-12-14: a second tap started a second transfer, which first deleted the first one's file
+        if (downloadJob?.isActive == true) return
         updateState = UpdateState.Downloading(rel, 0f, 0L, rel.sizeBytes)
         downloadJob = scope.launch {
             try {
@@ -300,7 +328,13 @@ fun Library(model: LibraryModel) {
                     updateState = UpdateState.Downloading(rel, progress, downloaded, total)
                 }
                 updateState = UpdateState.ReadyToInstall(rel, file)
-                AppUpdateManager.installApk(ctx, file)
+                // NeoEmu 2026-12-14: the outcome of the installer was dropped, so a phone without "install unknown apps"
+                // sat on the ready-to-install dialog while the permission screen was all it had to go on.
+                when (AppUpdateManager.installApk(ctx, file)) {
+                    AppUpdateManager.InstallResult.STARTED, AppUpdateManager.InstallResult.FAILED -> Unit
+                    AppUpdateManager.InstallResult.NEEDS_PERMISSION ->
+                        updateState = UpdateState.Error(ctx.getString(R.string.update_needs_permission))
+                }
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
                     updateState = UpdateState.Error(e.userMessageOrNull(ctx) ?: ctx.getString(R.string.update_download_failed_generic))
@@ -319,6 +353,7 @@ fun Library(model: LibraryModel) {
                         Icon(Icons.Rounded.List, stringResource(R.string.catalog_title))
                     }
                     IconButton(onClick = { help = true }) { Icon(Icons.Rounded.Info, stringResource(R.string.help)) }
+                    IconButton(onClick = { checkForUpdatesNow() }) { Icon(Icons.Rounded.SystemUpdate, stringResource(R.string.as_check_updates)) }
                     IconButton(onClick = { ctx.startActivity(Intent(ctx, AppSettingsActivity::class.java)) }) { Icon(Icons.Rounded.Settings, stringResource(R.string.settings)) } },
                 scrollBehavior = scroll,
             )
@@ -523,8 +558,10 @@ fun Library(model: LibraryModel) {
             icon = { Icon(Icons.Rounded.Delete, null) },
             title = { Text(stringResource(R.string.delete_title, img.name)) },
             text = { Text(stringResource(R.string.delete_text, Formatter.formatShortFileSize(ctx, img.sizeBytes))) },
-            confirmButton = { Button(onClick = { model.delete(img); deleteFor = null },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.delete)) } },
+            confirmButton = { Button(onClick = {
+                deleteFor = null
+                if (!model.delete(img)) android.widget.Toast.makeText(ctx, R.string.delete_running, android.widget.Toast.LENGTH_LONG).show()
+            }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.delete)) } },
             dismissButton = { TextButton(onClick = { deleteFor = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
@@ -582,7 +619,11 @@ fun Library(model: LibraryModel) {
             downloadJob?.cancel()
             updateState = UpdateState.Idle
         },
-        onInstall = { file -> AppUpdateManager.installApk(ctx, file) },
+        onInstall = { file ->
+            if (AppUpdateManager.installApk(ctx, file) == AppUpdateManager.InstallResult.NEEDS_PERMISSION)
+                updateState = UpdateState.Error(ctx.getString(R.string.update_needs_permission))
+        },
+        onSkip = { tag -> app.aemu.AppPrefs.setSkippedUpdate(ctx, tag); updateState = UpdateState.Idle },
         onOpenUrl = { url -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }
     )
 }
