@@ -237,4 +237,8 @@
     <string name="update_err_wrong_variant">Update APK does not match this application variant</string>
     <string name="update_err_wrong_package">Downloaded APK has the wrong application package</string>
     <string name="catalog_err_too_many_lines">Catalog exceeds 10000 lines</string>
+    <string name="update_err_truncated">The download is incomplete (%1$s of %2$s). Try again.</string>
+    <string name="update_rate_limited">GitHub asked to wait before the next check (rate limit). Try again in %1$d minutes.</string>
+    <string name="update_needs_permission">Allow NeoEmu to install unknown apps, then press Install again.</string>
+    <string name="update_skip">Skip this version</string>
 </resources>

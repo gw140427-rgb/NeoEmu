@@ -153,17 +153,25 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
 
     fun resetData(img: GuestImage) {
         viewModelScope.launch(Dispatchers.IO) {
-            ImageStore.resetData(getApplication(), img.id)
+            // NeoEmu 2026-12-14: an IOException while wiping /data ended the coroutine with an exception, which killed the app
+            runCatching { ImageStore.resetData(getApplication(), img.id) }
             refresh()
         }
     }
     fun dismissImport() { _import.value = ImportState() }
 
-    fun delete(img: GuestImage) {
+    /**
+     * NeoEmu 2026-12-14: deleting a machine while it runs wiped its files under the running process. A data reset was
+     * guarded (see [vmRunning] in MainActivity) and a delete was not: it is refused here the same way, and the caller says so.
+     * The exception of a partial delete is not allowed to crash the app either.
+     */
+    fun delete(img: GuestImage): Boolean {
+        if (vmRunning()) return false
         viewModelScope.launch(Dispatchers.IO) {
-            ImageStore.delete(getApplication(), img.id)
+            runCatching { ImageStore.delete(getApplication(), img.id) }
             refresh()
         }
+        return true
     }
 
     fun rename(img: GuestImage, name: String) = update(img) { it.copy(name = name) }

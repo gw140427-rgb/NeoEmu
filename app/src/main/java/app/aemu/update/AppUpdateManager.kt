@@ -55,21 +55,33 @@ sealed interface UpdateState {
  * AEmulator-Plus APK of the same package id as an "update" - the NeoEmu build of the same version number never being offered. */
 object AppUpdateManager {
     private const val RELEASES_API = "https://api.github.com/repos/gw140427-rgb/NeoEmu/releases"
-    private const val GITHUB_REPO_URL = "https://github.com/gw140427-rgb/NeoEmu"
+    private const val RELEASES_PER_PAGE = 20
+    const val GITHUB_REPO_URL = "https://github.com/gw140427-rgb/NeoEmu"
+
+    /** What [installApk] managed to do: the installer is open, the phone needs the user's permission first, or nothing happened. */
+    enum class InstallResult { STARTED, NEEDS_PERMISSION, FAILED }
 
     /**
      * Запрос к GitHub API для получения информации о последнем релизе с APK-файлом.
      */
     suspend fun checkLatestRelease(): Result<ReleaseInfo?> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = URL(RELEASES_API)
+            val url = URL("$RELEASES_API?per_page=$RELEASES_PER_PAGE")
             val conn = url.openConnection() as HttpURLConnection
             conn.connectTimeout = 15000
             conn.readTimeout = 15000
             conn.setRequestProperty("Accept", "application/vnd.github+json")
-            conn.setRequestProperty("User-Agent", "AEmulator-Plus-App")
+            conn.setRequestProperty("User-Agent", "NeoEmu-App")
 
             if (conn.responseCode != HttpURLConnection.HTTP_OK) {
+                // NeoEmu 2026-12-14: GitHub answers an unauthenticated caller 60 times an hour per address and then 403 with
+                // "API rate limit exceeded". That used to surface as "Failed to check for updates: HTTP 403: Forbidden", which
+                // reads like the app is broken; the wait it asks for is what the message now says.
+                if (conn.responseCode == 403 && conn.getHeaderField("X-RateLimit-Remaining") == "0") {
+                    val reset = conn.getHeaderField("X-RateLimit-Reset")?.toLongOrNull()
+                    val minutes = reset?.let { ((it * 1000L - System.currentTimeMillis()) / 60000L).coerceIn(1L, 60L) } ?: 60L
+                    throw LocalizedIOException("GitHub API rate limit reached", R.string.update_rate_limited, minutes)
+                }
                 throw Exception("HTTP ${conn.responseCode}: ${conn.responseMessage}")
             }
 
@@ -227,6 +239,13 @@ object AppUpdateManager {
                             output.flush()
                         }
                     }
+                    // NeoEmu 2026-12-14: a transfer that stops early (a dropped mobile connection) left a short file behind,
+                    // and the package manager then only said "There was a problem parsing the package". The size the server
+                    // announced has to be there before the file is offered as an update.
+                    if (totalLength > 0 && downloadedBytes < totalLength) {
+                        throw LocalizedIOException("Download ended after $downloadedBytes of $totalLength bytes",
+                            R.string.update_err_truncated, formatBytes(downloadedBytes), formatBytes(totalLength))
+                    }
                     finished = true
                 } finally {
                     watcher.cancel()
@@ -250,27 +269,29 @@ object AppUpdateManager {
 
     /**
      * Запуск установки загруженного APK через системный PackageInstaller.
+     *
+     * NeoEmu 2026-12-14: it answered true/false and every caller ignored the answer, so a phone that had not granted
+     * "install unknown apps" just showed the ready-to-install dialog again and again (the permission screen it opens was
+     * the only hint), and a FileProvider failure was an exception in the UI thread. The three outcomes are told apart now.
      */
-    fun installApk(context: Context, file: File): Boolean {
-        if (!file.exists()) return false
-        if (context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)?.packageName != context.packageName) return false
+    fun installApk(context: Context, file: File): InstallResult {
+        if (!file.exists() || file.length() == 0L) return InstallResult.FAILED
+        if (context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)?.packageName != context.packageName) return InstallResult.FAILED
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!context.packageManager.canRequestPackageInstalls()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            runCatching {
                 val permIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
                     data = Uri.parse("package:${context.packageName}")
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(permIntent)
-                return false
             }
+            return InstallResult.NEEDS_PERMISSION
         }
 
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.provider",
-            file
-        )
+        val uri = runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        }.getOrNull() ?: return InstallResult.FAILED
 
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
@@ -278,8 +299,7 @@ object AppUpdateManager {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
-        context.startActivity(intent)
-        return true
+        return runCatching { context.startActivity(intent); InstallResult.STARTED }.getOrDefault(InstallResult.FAILED)
     }
 
     fun formatBytes(bytes: Long): String {

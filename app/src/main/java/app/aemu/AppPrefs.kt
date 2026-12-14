@@ -189,6 +189,10 @@ object AppPrefs {
     fun lastUpdateCheck(ctx: Context): Long = sp(ctx).getLong("last_update_check", 0L)
     fun setLastUpdateCheck(ctx: Context, v: Long) = sp(ctx).edit().putLong("last_update_check", v).apply()
 
+    /** NeoEmu 2026-12-14: the tag the person chose "later" for; the automatic check does not offer it again (a manual check does). */
+    fun skippedUpdate(ctx: Context): String = sp(ctx).getString("skipped_update", "") ?: ""
+    fun setSkippedUpdate(ctx: Context, tag: String) = sp(ctx).edit().putString("skipped_update", tag).apply()
+
     /** Умолчания, которые получает только что импортированная система. */
     fun defaults(ctx: Context): VmSettings {
         val p = sp(ctx)
