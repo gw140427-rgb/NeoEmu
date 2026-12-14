@@ -319,6 +319,8 @@ fun Library(model: LibraryModel) {
     }
 
     fun startDownload(rel: ReleaseInfo) {
+        // NeoEmu 2026-12-14: a second tap started a second transfer, which first deleted the first one's file
+        if (downloadJob?.isActive == true) return
         updateState = UpdateState.Downloading(rel, 0f, 0L, rel.sizeBytes)
         downloadJob = scope.launch {
             try {
@@ -617,7 +619,10 @@ fun Library(model: LibraryModel) {
             downloadJob?.cancel()
             updateState = UpdateState.Idle
         },
-        onInstall = { file -> AppUpdateManager.installApk(ctx, file) },
+        onInstall = { file ->
+            if (AppUpdateManager.installApk(ctx, file) == AppUpdateManager.InstallResult.NEEDS_PERMISSION)
+                updateState = UpdateState.Error(ctx.getString(R.string.update_needs_permission))
+        },
         onSkip = { tag -> app.aemu.AppPrefs.setSkippedUpdate(ctx, tag); updateState = UpdateState.Idle },
         onOpenUrl = { url -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } }
     )

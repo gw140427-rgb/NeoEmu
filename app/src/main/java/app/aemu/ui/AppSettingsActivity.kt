@@ -173,6 +173,7 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
     }
 
     fun startDownload(rel: ReleaseInfo) {
+        if (downloadJob?.isActive == true) return
         updateState = UpdateState.Downloading(rel, 0f, 0L, rel.sizeBytes)
         downloadJob = scope.launch {
             try {
@@ -380,7 +381,10 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
             downloadJob?.cancel()
             updateState = UpdateState.Idle
         },
-        onInstall = { file -> AppUpdateManager.installApk(ctx, file) },
+        onInstall = { file ->
+            if (AppUpdateManager.installApk(ctx, file) == AppUpdateManager.InstallResult.NEEDS_PERMISSION)
+                updateState = UpdateState.Error(ctx.getString(R.string.update_needs_permission))
+        },
         onOpenUrl = { url -> open(url) }
     )
 }

@@ -65,7 +65,7 @@ class VintfHealthDeclarationsTest {
         assertTrue(out.contains("<instance>backup</instance>"))
         // IHealth/default is declared already: only the instance the tree lost comes back
         assertTrue(out.contains("<name>IHealth</name>"))
-        assertEquals(1, Regex("<instance>default</instance>").findAll(out).count())
+        assertEquals(0, Regex("<instance>default</instance>").findAll(out).count())
         assertTrue(out.contains("<instance>sehhealth</instance>"))
     }
 

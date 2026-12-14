@@ -178,7 +178,7 @@ object AppUpdateManager {
         // Очищаем старые apk перед новой загрузкой
         updatesDir.listFiles()?.forEach { if (it.extension.equals("apk", ignoreCase = true)) it.delete() }
 
-        val targetFile = File(updatesDir, "aemulator-plus-${release.versionName}.apk")
+        val targetFile = File(updatesDir, "neoemu-${release.versionName}.apk")
 
         // Fix: cancelling the coroutine did not stop the download. Reads on HttpURLConnection block and ignore
         // coroutine cancellation, so the transfer ran to the end and its progress callbacks flipped the UI back to
