@@ -817,14 +817,22 @@ class Importer(
         val threads = if (cpus >= 5) 4 else if (cpus >= 3) 2 else 1
         val failed = java.util.concurrent.atomic.AtomicBoolean(false)
         if (threads <= 1 || count < 24) { body(0, count, failed); return }
+        // NeoEmu (2026-12-15): work is claimed in small chunks instead of one static range per thread. File sizes in a
+        // partition are skewed by orders of magnitude and the walk order clusters the big ones (framework/, priv-app/),
+        // so a static quarter of the list could hold most of the bytes while the other threads sat idle at the end.
+        val next = java.util.concurrent.atomic.AtomicInteger(0)
+        val chunk = (count / (threads * 16)).coerceIn(1, 64)
         val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
         try {
-            val per = (count + threads - 1) / threads
-            val futures = (0 until threads).mapNotNull { t ->
-                val from = t * per
-                val to = minOf(from + per, count)
-                if (from >= to) null else pool.submit {
-                    try { body(from, to, failed) } catch (err: Throwable) { failed.set(true); throw err }
+            val futures = (0 until threads).map {
+                pool.submit {
+                    try {
+                        while (!failed.get()) {
+                            val from = next.getAndAdd(chunk)
+                            if (from >= count) break
+                            body(from, minOf(from + chunk, count), failed)
+                        }
+                    } catch (err: Throwable) { failed.set(true); throw err }
                 }
             }
             futures.forEach { it.get() }
@@ -2351,6 +2359,21 @@ class Importer(
                 return
             }
         }
+        if (!gz && e.size > (64L shl 20) && tmp.usableSpace > e.size + (2L shl 30)) {
+            // NeoEmu (2026-12-15): a compressed tar (a Samsung AP_*.tar.md5 inside the firmware zip) was inflated
+            // twice end to end: once by the partition-choice planner just to list its members, once by the import.
+            // Spilling it once and reading it in place makes the listing a header seek and the images extent reads;
+            // one inflate plus a temp write replaces two inflates of several gigabytes. Only when the disk clearly
+            // has room for the temp copy next to the guest tree being built.
+            val t = zip.getInputStream(e).use { spill(ImportIo.buffered(it), base, e.size) }
+            try {
+                FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c ->
+                    val src = ChannelSource(c)
+                    importTarStream(streamOf(src), base, depth + 1, src)
+                }
+            } finally { deleteTree(t.parentFile ?: t) }
+            return
+        }
         zip.getInputStream(e).use { s ->
             if (gz) importCompressed(ArcStreams.gzip(s), base, depth + 1)
             else importTarStream(s, base, depth + 1, reopen = { zip.getInputStream(e) })
@@ -3184,7 +3207,10 @@ class Importer(
                     }
                     empty = 0
                     count += n
-                    if (count > 16L * 1024 * 1024 * 1024 || tmp.usableSpace < n + 32L * 1024 * 1024)
+                    // usableSpace is a statvfs syscall; asking it per 1 MiB chunk of a multi-GB image is thousands of
+                // them for an answer that only matters near the end (writeFile checks on the same cadence)
+                if (count > 16L * 1024 * 1024 * 1024 ||
+                    (count and ((64L shl 20) - 1) < n && tmp.usableSpace < n + 32L * 1024 * 1024))
                         throw LocalizedIOException("Not enough space to unpack firmware", R.string.imp_not_enough_space_to_unpack_firmware)
                     o.write(buffer, 0, n)
                     // unpacking a big file takes minutes: say how far it is, whatever the container
@@ -3536,18 +3562,23 @@ class Importer(
             }
             if (++n % 4 == 0) progressTimed(lt(R.string.ota_detail_with_name, mount, path.substringAfterLast('/')), -1f)
         }
+        // largest first: with chunk claiming (runFilesParallel) the tail of the extraction is small files that
+        // balance themselves, instead of one thread still copying a 200 MB framework jar while the rest are done
+        fileTasks.sortByDescending { it.second.size }
         fun extractOne(path: String, node: Ext4Reader.Node): ByteArray? {
             val rel = if (asRoot) path else "$mount/$path"
             val f = FirmwareContainers.destination(root, rel)
             f.parentFile?.mkdirs()
+            // no BufferedOutputStream: Ext4Reader.copy already writes in 1 MiB chunks (a small file in one write),
+            // so the buffer only added a 1 MiB allocation and a copy per file
             if (cap == null) {
                 // fast import: the file is written and nothing is read back for a hash (the digest is only the layout's)
-                f.outputStream().buffered(1 shl 20).use { fs.copy(node, it) }
+                f.outputStream().use { fs.copy(node, it) }
                 applyMode(f, node.perm)
                 return null
             }
             val md = java.security.MessageDigest.getInstance("SHA-1")
-            f.outputStream().buffered(1 shl 20).use { fs.copy(node, java.security.DigestOutputStream(it, md)) }
+            f.outputStream().use { fs.copy(node, java.security.DigestOutputStream(it, md)) }
             applyMode(f, node.perm)
             return md.digest()
         }
@@ -3879,13 +3910,14 @@ class Importer(
             }
             if (++n % 4 == 0) progressTimed("$mount: ${path.substringAfterLast('/')}", -1f)
         }
+        fileTasks.sortByDescending { it.second.size }
         fun extractOne(path: String, node: ErofsReader.Node): Long {
             val rel = if (asRoot) path else "$mount/$path"
             val f = FirmwareContainers.destination(root, rel)
             f.parentFile?.mkdirs()
             // Links are only created by finishTree, after all file bytes.
             if (isLink(f)) throw IOException("EROFS destination is a symlink: $rel")
-            f.outputStream().buffered(1 shl 20).use { fs.copy(node, it) }
+            f.outputStream().buffered(1 shl 16).use { fs.copy(node, it) }
             applyMode(f, fs.fileMode(node) and 0xfff)
             return f.length()
         }

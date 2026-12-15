@@ -16,18 +16,39 @@ interface RandomSource {
 class ChannelSource(private val ch: SeekableByteChannel, private val base: Long = 0, override val size: Long = ch.size() - base) : RandomSource {
     override fun read(pos: Long, dst: ByteBuffer) {
         var p = pos
-        synchronized(ch) {
-            while (dst.hasRemaining()) {
-                if (p >= size) { while (dst.hasRemaining()) dst.put(0); return }
-                ch.position(base + p)
-                val lim = dst.limit()
-                val can = minOf(dst.remaining().toLong(), size - p).toInt()
-                dst.limit(dst.position() + can)
-                val n = ch.read(dst)
-                dst.limit(lim)
-                if (n <= 0) { while (dst.hasRemaining()) dst.put(0); return }
-                p += n
-            }
+        // NeoEmu (2026-12-15): every caller hands in a FileChannel, whose positional read is thread-safe and does not
+        // move the channel position. The old shape (position + read under a lock on the channel) serialised every
+        // reader of the image, so the parallel file extraction and the decode-ahead pool queued on one lock and the
+        // extra threads bought almost nothing. A channel that is not a file keeps the locked shape.
+        val fc = ch as? java.nio.channels.FileChannel
+        if (fc == null) {
+            synchronized(ch) { readLocked(p, dst) }
+            return
+        }
+        while (dst.hasRemaining()) {
+            if (p >= size) { while (dst.hasRemaining()) dst.put(0); return }
+            val lim = dst.limit()
+            val can = minOf(dst.remaining().toLong(), size - p).toInt()
+            dst.limit(dst.position() + can)
+            val n = fc.read(dst, base + p)
+            dst.limit(lim)
+            if (n <= 0) { while (dst.hasRemaining()) dst.put(0); return }
+            p += n
+        }
+    }
+
+    private fun readLocked(start: Long, dst: ByteBuffer) {
+        var p = start
+        while (dst.hasRemaining()) {
+            if (p >= size) { while (dst.hasRemaining()) dst.put(0); return }
+            ch.position(base + p)
+            val lim = dst.limit()
+            val can = minOf(dst.remaining().toLong(), size - p).toInt()
+            dst.limit(dst.position() + can)
+            val n = ch.read(dst)
+            dst.limit(lim)
+            if (n <= 0) { while (dst.hasRemaining()) dst.put(0); return }
+            p += n
         }
     }
 }
@@ -200,8 +221,10 @@ class Ext4Reader(private val src: RandomSource, private val checkCancelled: () -
         }
         val ex = extents(n).sortedBy { it[0] }
         var pos = 0L
-        val chunk = ByteArray(1 shl 20)
-        val zeros = ByteArray(64 * 1024)
+        // one chunk buffer per extracting thread, kept across files: a fresh 1 MiB array per file of a firmware
+        // (tens of thousands of them) is pure GC churn on a phone
+        val chunk = copyBuffer.get()
+        val zeros = zeroBuffer.get()
         fun zero(len: Long) {
             var left = len
             while (left > 0) {
@@ -294,6 +317,9 @@ class Ext4Reader(private val src: RandomSource, private val checkCancelled: () -
     }
 
     companion object {
+        private val copyBuffer = ThreadLocal.withInitial { ByteArray(1 shl 20) }
+        private val zeroBuffer = ThreadLocal.withInitial { ByteArray(64 * 1024) }
+
         fun probe(src: RandomSource): Boolean = runCatching {
             val b = ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN)
             src.read(1024 + 0x38, b); b.flip()
