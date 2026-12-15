@@ -86,6 +86,8 @@
     <string name="first_boot_hint">The first boot takes longer: the system optimizes apps.</string>
     <string name="host">Host</string>
     <string name="guest_log">Guest (logcat)</string>
+    <string name="as_import">Import</string>
+    <string name="as_import_sub">How firmware packages are unpacked</string>
     <string name="as_appearance">Appearance</string>
     <string name="as_language">Language</string>
     <string name="as_lang_system">System default</string>

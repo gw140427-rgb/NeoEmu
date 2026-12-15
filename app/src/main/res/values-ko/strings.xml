@@ -76,6 +76,8 @@
     <string name="first_boot_hint">첫 부팅은 더 오래 걸립니다: 시스템이 앱을 최적화합니다.</string>
     <string name="host">호스트</string>
     <string name="guest_log">게스트(logcat)</string>
+    <string name="as_import">임포트</string>
+    <string name="as_import_sub">펌웨어 패키지를 푸는 방식</string>
     <string name="as_appearance">모양</string>
     <string name="as_language">언어</string>
     <string name="as_lang_system">시스템 기본값</string>

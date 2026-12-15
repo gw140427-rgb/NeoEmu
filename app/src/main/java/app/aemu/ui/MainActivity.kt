@@ -388,7 +388,6 @@ fun Library(model: LibraryModel) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(span = full) { StorageAccessCard() }
-                item(span = full) { if (!imp.active) FastImportCard() }
                 item(span = full) {
                     AnimatedVisibility(imp.active || imp.error != null || imp.done != null) {
                         ImportCard(imp, onCancel = model::cancelImport, onDismiss = model::dismissImport)
@@ -434,7 +433,6 @@ fun Library(model: LibraryModel) {
                 if (view3d && images.isNotEmpty()) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, bottom = 120.dp)) {
                     StorageAccessCard()
-                    if (!imp.active) FastImportCard()
                     if (!imp.active) FirmwareFolderCard(onImport = { f -> model.import(android.net.Uri.fromFile(f)) })
                     AnimatedVisibility(imp.active || imp.error != null || imp.done != null) {
                         Box(Modifier.padding(bottom = 12.dp)) {
@@ -909,7 +907,7 @@ private fun ImportCard(s: ImportState, onCancel: () -> Unit, onDismiss: () -> Un
                     Text(when { s.error != null -> stringResource(R.string.import_failed); s.active -> stringResource(R.string.import_running); else -> stringResource(R.string.import_done) },
                         style = MaterialTheme.typography.titleMedium)
                     Text(s.file, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    // which kind of import this is: the switch on the library screen decided it (see FastImportCard)
+                    // which kind of import this is: the "빠른 임포트" switch in the app settings decided it (AppSettingsActivity)
                     if (s.fast) Text(stringResource(R.string.import_fast_badge), style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -991,29 +989,9 @@ private fun ImageCard(img: GuestImage, onStart: () -> Unit, onSettings: () -> Un
     }
 }
 
-/**
- * Added for NeoEmu 2026-12-15: the "빠른 임포트" / Fast import switch. It is the one place the flag is set; [app.aemu.ui.LibraryModel]
- * reads it when an import starts and hands it to [app.aemu.importer.Importer] (`fast`), which skips the per-file SHA-1 and the
- * partition layout recording (the later block-OTA bookkeeping). The files themselves are extracted either way.
- */
-@Composable
-private fun FastImportCard() {
-    val ctx = LocalContext.current
-    var on by remember { mutableStateOf(app.aemu.AppPrefs.fastImport(ctx)) }
-    Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.import_fast_title), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.import_fast_desc), style = MaterialTheme.typography.bodySmall)
-            }
-            Spacer(Modifier.width(12.dp))
-            Switch(checked = on, onCheckedChange = { on = it; app.aemu.AppPrefs.setFastImport(ctx, it) })
-        }
-    }
-}
+/** Removed for NeoEmu, 2026-12-15: the "빠른 임포트" switch lives in the app settings now (AppSettingsActivity →
+ *  "임포트" section). It sat above the firmware list and pushed the library down on every visit, for a setting that is
+ *  changed once. [app.aemu.AppPrefs.fastImport] and the import itself are unchanged. */
 
 /** Firmware found in Internal storage/aemulator/firmware, rescanned whenever the screen comes back. */
 @Composable
