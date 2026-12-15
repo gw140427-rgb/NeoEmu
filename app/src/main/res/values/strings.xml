@@ -26,6 +26,9 @@
     <string name="import_done">Firmware added</string>
     <string name="import_start">Starting</string>
     <string name="import_ready">Done</string>
+    <string name="import_fast_title">Fast import</string>
+    <string name="import_fast_desc">Skips the per-file SHA-1 and the partition layout a later block OTA would need. The firmware still boots; a block OTA on this machine is refused instead.</string>
+    <string name="import_fast_badge">Fast import</string>
     <string name="ok">Got it</string>
     <string name="last_boot">Last boot: %1$d s</string>
     <string name="start">Start</string>

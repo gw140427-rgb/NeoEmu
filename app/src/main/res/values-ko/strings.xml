@@ -25,6 +25,9 @@
     <string name="import_done">펌웨어 추가됨</string>
     <string name="import_start">시작 중</string>
     <string name="import_ready">완료</string>
+    <string name="import_fast_title">빠른 임포트</string>
+    <string name="import_fast_desc">파일마다 SHA-1을 계산하고 나중의 블록 OTA용 파티션 레이아웃을 기록하는 단계를 건너뜁니다. 펌웨어는 그대로 부팅되고, 이 기기에 블록 OTA를 적용하는 것만 거부됩니다.</string>
+    <string name="import_fast_badge">빠른 임포트</string>
     <string name="ok">확인</string>
     <string name="last_boot">마지막 부팅: %1$d초</string>
     <string name="start">시작</string>

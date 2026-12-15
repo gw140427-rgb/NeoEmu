@@ -200,12 +200,26 @@ object BootImage {
         return fallback
     }
 
+    /**
+     * Fixed for NeoEmu (2026-12-15): whether a .lzma ("alone") stream starts at [i], judged by its 13-byte header
+     * (properties | dictionary size, 4 bytes LE | uncompressed size, 8 bytes). The check used to require the top byte of the
+     * dictionary size to be 0x80, 0x40, 0x00 or 0x01, i.e. exactly 8 MiB, 4 MiB, 64 KiB and 16 MiB: a kernel packed with
+     * `lzma -9` (64 MiB - 5d 00 00 00 04, the CyanogenMod 3.0.x i9100 kernels) or with 1 MiB (0x10) / 32 MiB (0x02) was not
+     * recognised, the whole Samsung zImage was reported as having no ramdisk and the import ended with no initramfs. Any
+     * plausible size is accepted now; a false hit only costs a failed decode, which the callers already tolerate.
+     */
+    private fun looksLikeLzma(img: ByteArray, i: Int): Boolean {
+        if (i + 5 > img.size || img[i] != 0x5d.toByte()) return false
+        val dict = (img[i + 1].toInt() and 0xff) or ((img[i + 2].toInt() and 0xff) shl 8) or
+            ((img[i + 3].toInt() and 0xff) shl 16) or ((img[i + 4].toInt() and 0xff) shl 24)
+        return dict in 4096..(256 shl 20)
+    }
+
     private fun fromZImage(img: ByteArray): List<CpioEntry>? {
         // ищем сжатое ядро внутри zImage: gzip (большинство), LZMA/XZ (i9100 и др. кастомные ядра)
         for (i in 0 until img.size - 6) {
             val gz = img[i] == 0x1f.toByte() && img[i + 1] == 0x8b.toByte() && img[i + 2] == 0x08.toByte()
-            val lz = img[i] == 0x5d.toByte() && img[i + 1] == 0x00.toByte() && img[i + 2] == 0x00.toByte() &&
-                (img[i + 3] == 0x80.toByte() || img[i + 3] == 0x40.toByte() || img[i + 3] == 0x00.toByte() || img[i + 3] == 0x01.toByte())
+            val lz = looksLikeLzma(img, i)
             val xz = img[i] == 0xfd.toByte() && img[i + 1] == '7'.code.toByte() && img[i + 2] == 'z'.code.toByte() &&
                 img[i + 3] == 'X'.code.toByte() && img[i + 4] == 'Z'.code.toByte()
             if (!gz && !lz && !xz) continue
@@ -396,8 +410,7 @@ object BootImage {
         var tries = 0
         for (i in 0 until img.size - 6) {
             val gz = img[i] == 0x1f.toByte() && img[i + 1] == 0x8b.toByte() && img[i + 2] == 0x08.toByte()
-            val lz = img[i] == 0x5d.toByte() && img[i + 1] == 0x00.toByte() && img[i + 2] == 0x00.toByte() &&
-                (img[i + 3] == 0x80.toByte() || img[i + 3] == 0x40.toByte() || img[i + 3] == 0x00.toByte() || img[i + 3] == 0x01.toByte())
+            val lz = looksLikeLzma(img, i)
             val xz = img[i] == 0xfd.toByte() && img[i + 1] == '7'.code.toByte() && img[i + 2] == 'z'.code.toByte() &&
                 img[i + 3] == 'X'.code.toByte() && img[i + 4] == 'Z'.code.toByte()
             if (!gz && !lz && !xz) continue

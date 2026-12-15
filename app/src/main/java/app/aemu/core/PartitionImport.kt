@@ -147,7 +147,7 @@ internal object PartitionImport {
                 val image = (ctx.contentResolver.openInputStream(uri) ?: localizedError("Cannot open the image", R.string.err_cannot_open_oem_image)).use {
                     OemPartitionSource.read(it, name, scratch, 0, matcher(kind), label)
                 }
-                Importer(ctx, { _, _ -> }, { }).importPartitionInto(image, stage, kind, paths)
+                Importer(ctx, { _, _ -> }, log = { }).importPartitionInto(image, stage, kind, paths)
                 val staged = File(stage, kind)
                 require(staged.list()?.isNotEmpty() == true) { "The $label image holds no files" }
                 if (target.exists()) check(target.delete()) { "Cannot replace the empty $label folder" }

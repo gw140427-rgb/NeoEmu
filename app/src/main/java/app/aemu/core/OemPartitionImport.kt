@@ -37,7 +37,7 @@ internal object OemPartitionImport {
                 val image = (ctx.contentResolver.openInputStream(uri) ?: localizedError("Cannot open OEM image", R.string.err_cannot_open_oem_image)).use {
                     OemPartitionSource.read(it, name, scratch)
                 }
-                Importer(ctx, { _, _ -> }, { }).importOemInto(image, stage)
+                Importer(ctx, { _, _ -> }, log = { }).importOemInto(image, stage)
                 val staged = File(stage, "oem")
                 require(staged.list()?.isNotEmpty() == true) { "The OEM image holds no files" }
                 if (target.exists()) check(target.delete()) { "Cannot replace the empty oem folder" }

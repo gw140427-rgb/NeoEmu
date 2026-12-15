@@ -70,10 +70,29 @@ import java.nio.file.StandardOpenOption
 class Importer(
     private val ctx: Context,
     private val onProgress: (String, Float) -> Unit,
+    /**
+     * "Fast import" ("빠른 임포트", the switch on the library screen): keep every step the guest needs to boot (the system /
+     * vendor / product files, init and its rc files, sepolicy, the boot ramdisk, the CSC, the guest-side services) and skip the
+     * two heavy bookkeeping steps that only matter later:
+     *  - the SHA-1 of every extracted file and the partition layout recorded from it (SystemLayout.Capture), which is what lets a
+     *    block-based OTA be applied to this VM later (DeltaOta). Without it such an OTA is refused instead of corrupting the VM;
+     *  - the SquashFS image layout (SquashLayout), which is the same thing for a SquashFS /system.
+     * Extraction itself (the I/O-bound part) is identical in both modes, so a "fast" image is the same image with less
+     * bookkeeping, not a reduced one: every file, every mode and every symlink the guest boots from is written either way.
+     * Default false, and the parameter comes before [log] so that a call site that passes the log as a trailing lambda keeps working.
+     */
+    private val fast: Boolean = false,
     private val log: (String) -> Unit,
 ) {
+    /** True when this import runs in "fast" mode: see [fast]. */
+    val fastImport: Boolean get() = fast
     private lateinit var paths: VmPaths
     private lateinit var root: File
+
+    /** Copy buffer for unpacking a file of an image: large enough that the syscalls are a rounding error on a phone. */
+    private val COPY_BUFFER = 1 shl 18
+    /** How much has to be written before the free space is asked for again (one statvfs per 16 MiB instead of per chunk). */
+    private val SPACE_CHECK = 16L shl 20
     private val tmp = File(ctx.cacheDir, "import").apply { mkdirs() }
     private var ramdisk: List<BootImage.CpioEntry>? = null
     private val MAX_RAMDISK = 64L * 1024 * 1024
@@ -3027,9 +3046,9 @@ class Importer(
      * "<random>-<random>-system.new.dat" names and made sibling lookups
      * (system.new.dat <-> system.transfer.list) impossible.
      */
-    private fun spill(i: InputStream, name: String, total: Long = -1, progressLabel: String? = null): File {
+    private fun spill(i: InputStream, name: String, total: Long = -1, progressLabel: String? = null, into: File? = null): File {
         val safe = name.substringAfterLast('/').replace('\\', '_').ifEmpty { "entry" }
-        val dir = File(tmp, "spill-${System.nanoTime()}").apply { mkdirs() }
+        val dir = if (into != null) into.apply { mkdirs() } else File(tmp, "spill-${System.nanoTime()}").apply { mkdirs() }
         val t = File(dir, safe)
         if (i is ExtractedEntry && i.moveTo(t)) return t
         try {
@@ -3363,7 +3382,11 @@ class Importer(
         if (UbiFsReader.probe(src)) { importUbifs(src, mount); return }
         if (Yaffs2Reader.probe(src)) { importYaffs2(src, mount); return }
         if (ErofsReader.probe(src)) { importErofs(src, mount); return }
-        if (!Ext4Reader.probe(src)) { importOtherFilesystem(src, mount, keep = mount == "system" && src === source); return }
+        // fast import: no SquashFS layout recorded either (it is the same bookkeeping, see [fast])
+        if (!Ext4Reader.probe(src)) {
+            importOtherFilesystem(src, mount, keep = ImportBookkeeping.recordsSquashLayout(fast, mount == "system" && src === source))
+            return
+        }
         val fs = Ext4Reader(src) { if (cancelled) throw IOException("cancelled") }
         // Android 7+ A/B ("system-as-root"): the partition IS the root file system, /system is a folder in it.
         // Its top level (init*.rc, sepolicy, sbin/, default.prop...) is the ramdisk, so it goes to the guest root as is.
@@ -3375,7 +3398,9 @@ class Importer(
         // every ext4 partition a block OTA can touch gets its layout recorded (system, vendor, product, system_ext, odm);
         // a system-as-root partition too: its top level is the guest root, which the layout's prefix says
         val layoutPartition = SystemLayout.partitionOf(mount)
-        val cap = if (layoutPartition != null) SystemLayout.Capture(fs, src, SystemLayout.prefixOf(mount, asRoot)) else null
+        // (fast import: no capture, and with it no SHA-1 of every file - see [fast])
+        val cap = if (ImportBookkeeping.recordsLayout(fast, mount) && layoutPartition != null)
+            SystemLayout.Capture(fs, src, SystemLayout.prefixOf(mount, asRoot)) else null
         val fileTasks = ArrayList<Pair<String, Ext4Reader.Node>>()
         fs.walk { path, node ->
             if (cancelled) throw IOException("cancelled")
@@ -3390,10 +3415,16 @@ class Importer(
             }
             if (++n % 4 == 0) progressTimed(lt(R.string.ota_detail_with_name, mount, path.substringAfterLast('/')), -1f)
         }
-        fun extractOne(path: String, node: Ext4Reader.Node): ByteArray {
+        fun extractOne(path: String, node: Ext4Reader.Node): ByteArray? {
             val rel = if (asRoot) path else "$mount/$path"
             val f = FirmwareContainers.destination(root, rel)
             f.parentFile?.mkdirs()
+            if (cap == null) {
+                // fast import: the file is written and nothing is read back for a hash (the digest is only the layout's)
+                f.outputStream().buffered(1 shl 20).use { fs.copy(node, it) }
+                applyMode(f, node.perm)
+                return null
+            }
             val md = java.security.MessageDigest.getInstance("SHA-1")
             f.outputStream().buffered(1 shl 20).use { fs.copy(node, java.security.DigestOutputStream(it, md)) }
             applyMode(f, node.perm)
@@ -3416,8 +3447,9 @@ class Importer(
             // NeoEmu (2026-12-11): a worker that saw another file fail stops at once and leaves the rest of its range
             // without a digest; the loop reached such an index before the one that carries the error and `digests[i]!!`
             // ended the import with a NullPointerException that named no file instead of the real failure.
-            val digest = digests[i] ?: throw IOException("$path: the file was not read (the import stopped at another file of the same image)")
-            cap?.file(path, node, digest)
+            val digest = digests[i]
+            if (cap != null) cap.file(path, node, digest
+                ?: throw IOException("$path: the file was not read (the import stopped at another file of the same image)"))
             files++; bytes += node.size
             if (i % 4 == 0) progressTimed(lt(R.string.ota_detail_with_name, mount, path.substringAfterLast('/')), -1f)
         }
@@ -3451,7 +3483,9 @@ class Importer(
         onProgress(lt(R.string.imp_reading_image, mount, fsName), -1f)
         val dir = File(tmp, "fs-${System.nanoTime()}").apply { mkdirs() }
         try {
-            val image = spill(streamOf(src), "$mount.img").let { File(dir, "$mount.img").also { d -> it.copyTo(d, true); it.delete() } }
+            // Fixed for NeoEmu (2026-12-15): the image was spilled to a temp dir and then copied again into the working dir
+            // (a second write of the whole partition, up to gigabytes for a system img), and the first copy deleted.
+            val image = spill(streamOf(src), "$mount.img", into = dir)
             val artifacts = FirmwareToolset.extract(image, File(dir, "out")) { msg -> log(msg) }
             val zipFile = artifacts.firstOrNull { it.file.isFile }?.file
                 ?: throw LocalizedIOException("$fsName image produced no files", R.string.imp_image_produced_no_files, fsName)
@@ -4005,16 +4039,25 @@ class Importer(
             }
         }
         var written = 0L
-        f.outputStream().buffered(1 shl 20).use { o ->
-            val buffer = ByteArray(1 shl 16)
+        var checkedAt = 0L
+        // Fixed for NeoEmu (2026-12-15): this loop asked the filesystem for its free space (a statvfs syscall) on every 64 KiB
+        // chunk - tens of thousands of them for a firmware - and copied every chunk twice (64 KiB into a 1 MiB BufferedOutputStream).
+        // It now checks the free space every [SPACE_CHECK] and writes 256 KiB at a time straight to the file.
+        f.outputStream().use { o ->
+            val buffer = ByteArray(COPY_BUFFER)
             while (true) {
                 if (cancelled) throw IOException("cancelled")
                 val n = src.read(buffer)
                 if (n < 0) break
                 bytes += n
                 written += n
-                if (bytes > 16L * 1024 * 1024 * 1024 || root.usableSpace < n + 32L * 1024 * 1024)
+                if (bytes > 16L * 1024 * 1024 * 1024)
                     throw LocalizedIOException("Not enough space to unpack firmware", R.string.imp_not_enough_space_to_unpack_firmware)
+                if (written - checkedAt >= SPACE_CHECK) {
+                    checkedAt = written
+                    if (root.usableSpace < COPY_BUFFER + 32L * 1024 * 1024)
+                        throw LocalizedIOException("Not enough space to unpack firmware", R.string.imp_not_enough_space_to_unpack_firmware)
+                }
                 o.write(buffer, 0, n)
                 byteProgress(R.string.imp_extracting, rel.substringAfterLast('/'), written)
             }

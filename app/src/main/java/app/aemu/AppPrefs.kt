@@ -186,6 +186,15 @@ object AppPrefs {
     fun libraryLayout(ctx: Context): String? = sp(ctx).getString("library_layout", null)
     fun setLibraryLayout(ctx: Context, json: String) = sp(ctx).edit().putString("library_layout", json).apply()
 
+    /**
+     * Added for NeoEmu 2026-12-15: "빠른 임포트" / Fast import - the library screen's switch. When on, an import skips the
+     * per-file SHA-1 and the partition layout it feeds (the bookkeeping that makes a later block-based OTA applicable) and the
+     * SquashFS layout capture. The files themselves are extracted the same way, so the machine boots identically; only applying
+     * a block OTA to it later is refused. Off by default.
+     */
+    fun fastImport(ctx: Context): Boolean = sp(ctx).getBoolean("fast_import", false)
+    fun setFastImport(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("fast_import", v).apply()
+
     fun lastUpdateCheck(ctx: Context): Long = sp(ctx).getLong("last_update_check", 0L)
     fun setLastUpdateCheck(ctx: Context, v: Long) = sp(ctx).edit().putLong("last_update_check", v).apply()
 
