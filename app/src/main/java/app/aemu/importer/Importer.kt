@@ -258,7 +258,7 @@ class Importer(
      *
      * Modified for NeoEmu (2026-12-15): the file is read where it is, through its descriptor. The S9's owner imports
      * .tar.md5 and single .img files from a file manager, and this path used to copy any of them whose descriptor did not
-     * answer the old seek test into cacheDir/import FIRST - a multi-GB copy of a Odin tar before a single byte of it was
+     * answer the old seek test into cacheDir/import FIRST - a multi-GB copy of an Odin tar before a single byte of it was
      * extracted, and a copy of the whole tar again for the images inside it. What happens now:
      *
      *  - a descriptor that can be positioned (every real file, however it was picked): a [ChannelSource] over it, so an
@@ -3586,7 +3586,7 @@ class Importer(
             val rel = if (asRoot) path else "$mount/$path"
             val f = FirmwareContainers.destination(root, rel)
             f.parentFile?.mkdirs()
-            // Modified for NeoEmu (2026-12-15): a 1 MiB BuffereredOutputStream copied every 1 MiB chunk of a file a second
+            // Modified for NeoEmu (2026-12-15): a 1 MiB BufferedOutputStream copied every 1 MiB chunk of a file a second
             // time, and a 1 MiB chunk buffer was allocated for every file of the image. Now: the buffers are the worker
             // thread's own (runFilesParallel unpacks several files at once), and only a small file - the many thousands of
             // small files of a firmware - is buffered; a large one is written straight out in 1 MiB chunks.
