@@ -909,6 +909,8 @@ private fun ImportCard(s: ImportState, onCancel: () -> Unit, onDismiss: () -> Un
                     Text(when { s.error != null -> stringResource(R.string.import_failed); s.active -> stringResource(R.string.import_running); else -> stringResource(R.string.import_done) },
                         style = MaterialTheme.typography.titleMedium)
                     Text(s.file, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // which kind of import this is: the switch on the library screen decided it (see FastImportCard)
+                    if (s.fast) Text(stringResource(R.string.import_fast_badge), style = MaterialTheme.typography.labelSmall)
                 }
             }
             Spacer(Modifier.height(12.dp))
