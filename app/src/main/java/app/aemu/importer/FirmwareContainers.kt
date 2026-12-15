@@ -11,9 +11,21 @@ internal object FirmwareContainers {
         h.size >= 3 && h[0] == 'B'.code.toByte() && h[1] == 'Z'.code.toByte() && h[2] == 'h'.code.toByte() -> Compression.BZIP2
         else -> null
     }
+    /** A path with no absolute start, no backslash, no NUL and no `..` component. Scanned in place: this runs for every
+     *  single file of a firmware (see [destination]), so it must not build a list per call. */
     private fun requireSafeRelative(relative: String) {
-        require(!relative.startsWith('/') && !relative.contains('\\') && !relative.contains('\u0000') &&
-            relative.split('/').none { it == ".." }) { "Unsafe firmware path" }
+        if (relative.isEmpty()) return
+        require(!relative.startsWith('/') && !relative.contains('\\') && !relative.contains('\u0000')) {
+            "Unsafe firmware path"
+        }
+        var start = 0
+        while (true) {
+            val slash = relative.indexOf('/', start)
+            val end = if (slash < 0) relative.length else slash
+            require(end - start != 2 || relative[start] != '.' || relative[start + 1] != '.') { "Unsafe firmware path" }
+            if (slash < 0) break
+            start = slash + 1
+        }
     }
 
     /**
@@ -21,15 +33,43 @@ internal object FirmwareContainers {
      * or one of a pair that points at each other once several images are merged), and resolving it is exactly what makes the
      * system answer "too many symbolic links". A parent that cannot be resolved because of a link loop is not an escape:
      * nothing can be written through it, so the caller's own write or symlink call fails on that entry alone.
+     *
+     * Fixed for NeoEmu (2026-12-15): the two `canonicalPath` calls below are realpath syscalls over every path component,
+     * and they were made for EVERY file written into the guest tree - tens of thousands of times per firmware, and on a
+     * phone whose app storage is FUSE-backed each one is far more expensive than on a desktop. A tree cannot move while it
+     * is being filled, so the answers are kept: one realpath per folder instead of one per file into that folder. They are
+     * forgotten as soon as anything can move (see [resetGuestTree] / [forgetResolvedPaths]).
      */
     private fun requireInside(root: java.io.File, file: java.io.File) {
         val parent = file.parentFile ?: return
-        val rootReal = root.canonicalPath
-        val real = try { parent.canonicalPath } catch (e: java.io.IOException) { return }
+        val rootReal = rootReal.getOrPut(root.path) { runCatching { root.canonicalPath }.getOrDefault(root.absolutePath) }
+        val real = folderReal[parent.path] ?: try {
+            parent.canonicalPath.also { if (folderReal.size < FOLDER_CACHE_MAX) folderReal[parent.path] = it }
+        } catch (e: java.io.IOException) { return }
         require(real == rootReal || real.startsWith(rootReal + java.io.File.separator)) { "Firmware path escapes guest root" }
     }
 
+    /** Real path of a tree root, and of the folders files were written into (see [requireInside]). */
+    private val rootReal = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val folderReal = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private const val FOLDER_CACHE_MAX = 4096
+
+    /** A new guest tree is being filled: where the previous one resolved to says nothing about this one. */
+    fun resetGuestTree(root: java.io.File) {
+        folderReal.clear()
+        rootReal.clear()
+        rootReal[root.path] = runCatching { root.canonicalPath }.getOrDefault(root.absolutePath)
+    }
+
+    /** The tree changed shape (symlinks were created in it, or another image was written into it): resolve again. */
+    fun forgetResolvedPaths() {
+        folderReal.clear()
+    }
+
     fun destination(root: java.io.File, relative: String): java.io.File {
+        // the tree root itself is inside itself; asking for it used to end in "Firmware path escapes guest root", because
+        // the check below looks at the target's *parent*, which is outside the tree for the root, by definition
+        if (relative.isEmpty()) return root
         requireSafeRelative(relative)
         val file = java.io.File(root, relative)
         requireInside(root, file)

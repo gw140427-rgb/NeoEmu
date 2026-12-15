@@ -134,6 +134,7 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
     var library3d by remember { mutableStateOf(AppPrefs.library3d(ctx)) }
     var builtinBrowser by remember { mutableStateOf(AppPrefs.builtinBrowser(ctx)) }
     var newHome by remember { mutableStateOf(AppPrefs.newHome(ctx)) }
+    var fastImport by remember { mutableStateOf(AppPrefs.fastImport(ctx)) }
     var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
 
@@ -215,6 +216,18 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
                 Section(stringResource(R.string.catalog_title)) {
                     Row_(Icons.Rounded.List, stringResource(R.string.catalog_open), "") {
                         ctx.startActivity(Intent(ctx, RomCatalogActivity::class.java))
+                    }
+                }
+            }
+
+            item {
+                // Added for NeoEmu 2026-12-15: the "빠른 임포트" switch moved here from the library screen, where it pushed the
+                // firmware list down on every visit. The flag itself is unchanged ([AppPrefs.fastImport]); the import card in
+                // the library still says which kind of import is running.
+                Section(stringResource(R.string.as_import), stringResource(R.string.as_import_sub)) {
+                    Toggle(stringResource(R.string.import_fast_title), stringResource(R.string.import_fast_desc), fastImport) {
+                        fastImport = it
+                        AppPrefs.setFastImport(ctx, it)
                     }
                 }
             }

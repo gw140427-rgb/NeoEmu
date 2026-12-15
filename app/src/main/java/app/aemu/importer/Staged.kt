@@ -120,6 +120,28 @@ internal object PartKinds {
     }
 
     /**
+     * The partition a zip member is staged as, by its name alone: boot, recovery, oem, system, vendor, an extra partition, or
+     * a super image. These are the names the staging loop puts in its pool, and the same list (moved here for NeoEmu,
+     * 2026-12-15) decides which compressed members are worth unpacking ahead of the loop (see `Importer.startPrefetch`):
+     * everything else is read when its turn comes.
+     */
+    fun zipMemberPart(base: String, size: Long, symlink: Boolean, bare: Boolean): Part? {
+        if (symlink) return null
+        return when {
+            PartitionNames.isBoot(base, bare) -> Part.BOOT
+            PartitionNames.isRecovery(base, bare) && size in 1 until 64_000_000 -> Part.RECOVERY
+            PartitionNames.isOem(base, bare) -> Part.OEM
+            PartitionNames.isSystem(base, bare) -> Part.SYSTEM
+            PartitionNames.isVendor(base, bare) -> Part.VENDOR
+            PartitionNames.extraMount(base, bare) != null && size > 4096 -> Part(PartKind.EXTRA, PartitionNames.extraMount(base, bareOk = true))
+            PartitionNames.isSuper(base, bare) && size > 0 -> Part.SUPER
+            // super.img.lz4 is unpacked before it is a super: its LP metadata sits behind the lz4 frame
+            base.endsWith(".lz4", true) && PartitionNames.isSuper(base.dropLast(4), bare) && size > 0 -> Part.SUPER
+            else -> null
+        }
+    }
+
+    /**
      * [base] is the file name, [h] its first bytes, [bare] whether a name without an extension may count
      * ([PartitionNames.bareOk]), [role] what the container that unpacked it said.
      */

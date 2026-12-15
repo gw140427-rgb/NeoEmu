@@ -73,7 +73,8 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
         _import.value = ImportState(active = true, file = names.joinToString(", "), step = lctx.getString(R.string.import_start))
         viewModelScope.launch(Dispatchers.IO) {
             val log = ArrayList<String>()
-            // the library screen's "빠른 임포트" switch decides; the flag is copied into the state so the card can say which kind ran
+            // the "빠른 임포트" switch in the app settings decides (AppSettingsActivity); the flag is copied into the state so
+            // the import card can say which kind ran
             val fast = app.aemu.AppPrefs.fastImport(ctx)
             _import.value = _import.value.copy(fast = fast)
             val imp = Importer(ctx,
