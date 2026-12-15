@@ -46,6 +46,14 @@ internal object ImportIo {
         }
     }.let { BufferedInputStream(it, BUFFER) }
 
+    /**
+     * The member a [org.apache.commons.compress.archivers.tar.TarArchiveInputStream] is standing on, as a random-access
+     * source over the tar file itself: an Odin tar holds its partition images as they are, so the image is read where it
+     * lies instead of being copied out of the tar first (a 4 GiB system.img in a 4 GiB tar, copied a second time).
+     * [start] is the reader's byte count when the entry began (`tar.getBytesRead()`), [length] its size.
+     */
+    fun tarMember(under: RandomSource, start: Long, length: Long): RandomSource = ExtentSource(under, start, length)
+
     /** [s] itself when it is already buffered (no second copy of every byte), else a buffered view of it. */
     fun buffered(s: InputStream, size: Int = BUFFER): InputStream =
         if (s is BufferedInputStream) s else BufferedInputStream(s, size)
