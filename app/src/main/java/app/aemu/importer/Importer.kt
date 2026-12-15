@@ -49,6 +49,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -93,6 +94,8 @@ class Importer(
     private val COPY_BUFFER = 1 shl 18
     /** Numbers the temp folders of [spill]: two threads may unpack at the same time and the clock alone is not unique. */
     private val spillSerial = java.util.concurrent.atomic.AtomicLong()
+    /** One set of [Ext4Reader.CopyBuffers] per unpacking thread: a partition image is written by several threads at once. */
+    private val copyBuffers = ThreadLocal.withInitial { Ext4Reader.CopyBuffers() }
     /** How much has to be written before the free space is asked for again (one statvfs per 16 MiB instead of per chunk). */
     private val SPACE_CHECK = 16L shl 20
     private val tmp = File(ctx.cacheDir, "import").apply { mkdirs() }
@@ -250,19 +253,62 @@ class Importer(
         importStaged(pool, name, 0)
     }
 
+    /**
+     * One picked file (file:, content:// from a document provider, ...) handed to [handle].
+     *
+     * Modified for NeoEmu (2026-12-15): the file is read where it is, through its descriptor. The S9's owner imports
+     * .tar.md5 and single .img files from a file manager, and this path used to copy any of them whose descriptor did not
+     * answer the old seek test into cacheDir/import FIRST - a multi-GB copy of a Odin tar before a single byte of it was
+     * extracted, and a copy of the whole tar again for the images inside it. What happens now:
+     *
+     *  - a descriptor that can be positioned (every real file, however it was picked): a [ChannelSource] over it, so an
+     *    Odin tar is read in place (its images as [ExtentSource] ranges, see importTarStream) and an ext4 image is read
+     *    block by block with no temporary copy at all;
+     *  - a pipe or another stream a provider hands out: a .tar/.tar.md5/.win is read straight from the stream with the
+     *    usual 1 MiB buffer (TarArchiveInputStream reads it as it arrives; the partition images inside it are the only
+     *    things that have to go to a temp file, because a filesystem needs random access), and anything else is copied
+     *    once, with the import screen's progress, before it is read.
+     *
+     * The stream created here owns the descriptor and is kept by the [ChannelSource] for as long as the import reads
+     * (a FileInputStream that becomes unreachable closes its descriptor, which used to be one garbage collection away
+     * from a spurious end of file in the middle of an image).
+     */
     private fun readSource(s: Source, name: String) {
         val pfd = openSource(s.uri) ?: throw LocalizedIOException("file failed to open", R.string.imp_file_failed_to_open)
         pfd.use {
-            val ch = FileInputStream(pfd.fileDescriptor).channel
-            val seekable = runCatching { ch.position(0); ch.size() > 0 }.getOrDefault(false)
-            if (seekable) handle(ChannelSource(ch), ch, name, 0)
-            else {
-                val t = spill(FileInputStream(pfd.fileDescriptor), "whole", pfd.statSize, name)
-                FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c -> handle(ChannelSource(c), c, name, 0) }
-                t.delete()
+            val stream = FileInputStream(pfd.fileDescriptor)
+            val source = seekableSource(stream)
+            if (source != null) {
+                handle(source, source.file, name, 0)
+                return
             }
+            // 1100 bytes is what handle() looks at: its magic probes and, 257..262 bytes in, the tar signature
+            val head = readUpTo(stream, 1100)
+            val rest: InputStream = java.io.SequenceInputStream(java.io.ByteArrayInputStream(head), stream)
+            val base = name.replace('\\', '/').substringAfterLast('/')
+            if (isTarContainer(head, base)) {
+                log("import: $base is read as it streams (a descriptor without random access); its images go to a temp file one at a time")
+                importTarStream(ImportIo.buffered(rest), name, 0, null)
+                return
+            }
+            val t = spill(rest, base, pfd.statSize, name)
+            try {
+                FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c -> handle(ChannelSource(c), c, name, 0) }
+            } finally { deleteTree(t.parentFile ?: t) }
         }
     }
+
+    /** The file behind [stream] if it can be positioned; null when the descriptor is a pipe or another stream. */
+    private fun seekableSource(stream: FileInputStream): ChannelSource? {
+        val ch = stream.channel
+        val size = runCatching { ch.position(0); ch.size() }.getOrNull() ?: return null
+        if (size <= 0) return null
+        return ChannelSource(ch, 0, size, stream)
+    }
+
+    /** True when the first bytes of a file are a tar, or its name says it is one (Odin's .tar.md5, a TWRP .win). */
+    private fun isTarContainer(head: ByteArray, base: String): Boolean =
+        isTar(head) || base.endsWith(".tar", true) || base.endsWith(".md5", true) || base.endsWith(".win", true)
 
     /**
      * The plan for files picked together: the questions of [planPartitionChoices], with the files as the members. A member's
@@ -3358,7 +3404,7 @@ class Importer(
                 isSystemImageName(base.replace(Regex("(?i)\\.lz4$"), ""), bare) && e.isFile -> {
                     if (under != null && !base.endsWith(".lz4", true)) {
                         // an Odin tar holds the image as it is: read in place, the phone needs no second copy of it
-                        val ext = ExtentSource(under, listOf(tar.bytesRead to e.size))
+                        val ext = ImportIo.tarMember(under, tar.bytesRead, e.size)
                         importImage(if (SparseSource.probe(ext)) SparseSource(listOf(ext)) else ext, "system")
                     } else {
                         val t = spill(maybeLz4(tar, base), base)
@@ -3374,7 +3420,7 @@ class Importer(
                 PartitionNames.isSuper(base.replace(Regex("(?i)\\.lz4$"), ""), bare) && e.isFile && e.size > 0 && !inSystemDump(n) -> {
                     val plain = base.replace(Regex("(?i)\\.lz4$"), "")
                     if (under != null && !base.endsWith(".lz4", true)) {
-                        val ext = ExtentSource(under, listOf(tar.bytesRead to e.size))
+                        val ext = ImportIo.tarMember(under, tar.bytesRead, e.size)
                         stage(ext, plain, null, depth + 1, Part.SUPER)
                     } else {
                         val t = spill(maybeLz4(tar, base), plain)
@@ -3540,14 +3586,23 @@ class Importer(
             val rel = if (asRoot) path else "$mount/$path"
             val f = FirmwareContainers.destination(root, rel)
             f.parentFile?.mkdirs()
+            // Modified for NeoEmu (2026-12-15): a 1 MiB BuffereredOutputStream copied every 1 MiB chunk of a file a second
+            // time, and a 1 MiB chunk buffer was allocated for every file of the image. Now: the buffers are the worker
+            // thread's own (runFilesParallel unpacks several files at once), and only a small file - the many thousands of
+            // small files of a firmware - is buffered; a large one is written straight out in 1 MiB chunks.
+            val buffers = copyBuffers.get()
+            fun open(): OutputStream {
+                val raw = f.outputStream()
+                return if (node.size < COPY_BUFFER) java.io.BufferedOutputStream(raw, COPY_BUFFER) else raw
+            }
             if (cap == null) {
                 // fast import: the file is written and nothing is read back for a hash (the digest is only the layout's)
-                f.outputStream().buffered(1 shl 20).use { fs.copy(node, it) }
+                open().use { fs.copy(node, it, buffers) }
                 applyMode(f, node.perm)
                 return null
             }
             val md = java.security.MessageDigest.getInstance("SHA-1")
-            f.outputStream().buffered(1 shl 20).use { fs.copy(node, java.security.DigestOutputStream(it, md)) }
+            open().use { fs.copy(node, java.security.DigestOutputStream(it, md), buffers) }
             applyMode(f, node.perm)
             return md.digest()
         }
@@ -4144,12 +4199,13 @@ class Importer(
         f.parentFile?.mkdirs()
         if (runCatching { android.system.OsConstants.S_ISLNK(Os.lstat(f.path).st_mode) }.getOrDefault(false)) f.delete()
         // Windows/Cygwin archives flatten symlinks into small files: "!<symlink>" + (BOM FF FE + UTF-16LE | UTF-8) target + NUL.
-        val src = java.io.BufferedInputStream(i, 1 shl 16)
-        src.mark(1024)
+        // Modified for NeoEmu (2026-12-15): the 512 bytes this check needs are read into a buffer of their own and then
+        // written out with the rest of the file. It used to wrap the stream in a BufferedInputStream of its own and mark()/
+        // reset() through it - a 64 KiB buffer and a second copy of every byte, allocated once per file of the firmware
+        // (thousands of times), on top of the buffer the tar or cpio already reads through.
         val head = ByteArray(512)
         var hn = 0
-        while (hn < head.size) { val r = src.read(head, hn, head.size - hn); if (r < 0) break; hn += r }
-        src.reset()
+        while (hn < head.size) { val r = i.read(head, hn, head.size - hn); if (r < 0) break; hn += r }
         if (hn in 12 until head.size && String(head, 0, 10, Charsets.ISO_8859_1) == "!<symlink>") {
             val body = head.copyOfRange(10, hn)
             val target = (if (body.size >= 2 && body[0] == 0xff.toByte() && body[1] == 0xfe.toByte())
@@ -4166,9 +4222,15 @@ class Importer(
         // It now checks the free space every [SPACE_CHECK] and writes 256 KiB at a time straight to the file.
         f.outputStream().use { o ->
             val buffer = ByteArray(COPY_BUFFER)
+            if (hn > 0) {
+                // the bytes the symlink check read: they are the file's first ones
+                o.write(head, 0, hn)
+                bytes += hn
+                written += hn
+            }
             while (true) {
                 if (cancelled) throw IOException("cancelled")
-                val n = src.read(buffer)
+                val n = i.read(buffer)
                 if (n < 0) break
                 bytes += n
                 written += n

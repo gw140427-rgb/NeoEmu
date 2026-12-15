@@ -369,7 +369,7 @@ class TreeFixer(
         // 2026-11-22: a Google ExtServices config overlay on an AOSP ExtServices module: see parkExtServicesOverlayMismatch
         runCatching { parkExtServicesOverlayMismatch() }.onFailure { log("ext services overlay: ${it.message}") }
         parkUnreadableVintfLinks()
-        runCatching { restoreFirmwareHealthDeclarations() }.onFailure { log("vintf: health declarations not restored: ${it.message}") }
+        runCatching { restoreFirmwareHalDeclarations() }.onFailure { log("vintf: HAL declarations not restored: ${it.message}") }
         swapMtkAudioHal()
         // Modified for AEmulator Plus (2026-11-06): say which jars the VM gets beyond the firmware's own list, or why none
         BootClasspathRepair.forget(root)
@@ -1468,7 +1468,11 @@ class TreeFixer(
         // that chip, so "hw_get_module memtrack failed: -2" (ENOENT: no file under any of the names tried) killed the
         // memtrack HAL on every start although the file was back in place. A module is selected by the id it carries,
         // not by its file name, so the same file under the "default" name is found whatever the properties say.
-        if (pure32) ensureDefaultHwModule("memtrack")
+        // Modified for NeoEmu (2026-12-15): for every tree, not only a 32-bit-only one. Samsung names its module after the
+        // chip (memtrack.exynos9810.so) and the properties a guest has do not have to name that chip, so the memtrack HAL
+        // of the S9 died with "hw_get_module memtrack failed: -2" ("Couldn't load memtrack module" in system_server) although
+        // the module was right there. The function repairs the 64-bit directory of a 64-bit tree as well as the 32-bit ones.
+        ensureDefaultHwModule("memtrack")
         // The 32-bit installd of such a firmware gets ENOSYS from the phone's kernel for every extended-attribute call and
         // gives up on every app's data directory (installd: "Failed before getfilecon ... Function not implemented"),
         // so SettingsProvider has no database and system_server dies. A preloaded library answers those calls.
@@ -4230,7 +4234,10 @@ class TreeFixer(
         }.onFailure { log("vintf: device manifest not written: ${it.message}") }
     }
 
-    private val FRAG_FIRMWARE_HEALTH = "aemu-firmware-health.xml"
+    /** the fragment this file writes: the firmware's own HAL declarations the engine's device manifest does not have */
+    private val FRAG_FIRMWARE_HALS = "aemu-firmware-hals.xml"
+    /** the fragment of 1.0.4-neo, whose plain `android.hardware.health@2.0` block voided the whole device manifest (below) */
+    private val FRAG_FIRMWARE_HAL_OLD = "aemu-firmware-health.xml"
 
     /**
      * Added for NeoEmu (2026-12-14). A vendor's own health HAL (Samsung's One UI: /vendor/bin/hw/android.hardware.health@2.0-service.samsung,
@@ -4242,26 +4249,30 @@ class TreeFixer(
      * device manifest"). system_server's BatteryService (One UI: instances [sehhealth, backup]) then throws NoSuchElementException from
      * onStart and zygote follows it down (exit 137, the device never boots).
      *
-     * So the declarations the tree has lost are put back, from the firmware's own manifest that was kept aside: only the health HALs,
-     * only the interface instances nothing declares any more, in a fragment of their own (vendor/etc/vintf/manifest/aemu-firmware-health.xml,
-     * which libvintf reads on top of the engine's manifest from API 29; older releases get them in the monolithic manifest). Runs on every
-     * start, so a tree imported before this existed is repaired without a re-import, and the firmware's files are never modified.
+     * So the declarations the tree has lost are put back, from the firmware's own manifest that was kept aside: only the HALs the
+     * framework asks for by name (health, composer, keymaster, memtrack) that the tree can actually serve, only the interface instances nothing declares any more, in a
+     * fragment of their own (vendor/etc/vintf/manifest/aemu-firmware-hals.xml, which libvintf reads on top of the engine's manifest from
+     * API 29; older releases get them in the monolithic manifest). Runs on every start, so a tree imported before this existed is
+     * repaired without a re-import, and the firmware's files are never modified.
+     *
+     * Modified for NeoEmu (2026-12-15): 1.0.4-neo wrote that fragment as a plain `android.hardware.health@2.0` block while the engine's
+     * own manifest declares that very major version, and libvintf does not merge such a fragment - it refuses it, and
+     * hwservicemanager then has NO device manifest at all ("Cannot add manifest fragment /vendor/etc/vintf/manifest/aemu-firmware-health.xml:
+     * HAL "android.hardware.health" has a conflict."). Every HAL of the tree answered "getTransport: Cannot find entry ... in either
+     * framework or device manifest": composer@2.1 (SurfaceFlinger "failed to get hwcomposer service", SIGABRT, fb0 all zeros = black
+     * screen), keymaster@3.0 (keystore "Check failed: device", SIGABRT, 12 restarts, code 134), audio, bluetooth, power, memtrack.
+     * VintfHalDeclarations now writes an `override="true"` block for a major version the live manifest already has (carrying the
+     * instances of both sides, so the override loses nothing) and a plain block only for one it does not have. The fragment of an
+     * earlier start is deleted first, so a tree imported with 1.0.4 is repaired on its next boot.
      */
-    private fun restoreFirmwareHealthDeclarations() {
+    private fun restoreFirmwareHalDeclarations() {
+        // the fragment of 1.0.4: one plain block of a major version the engine's manifest declares, which voided the manifest
+        val stale = File(root, "vendor/etc/vintf/manifest/$FRAG_FIRMWARE_HAL_OLD")
+        if (stale.isFile && stale.delete())
+            log("vintf: $FRAG_FIRMWARE_HAL_OLD removed (its plain android.hardware.health@2.0 block made hwservicemanager refuse the whole device manifest)")
         if (engine != Engine.N64 || !kernel.treble || img.arch.foreign) return
         // only a firmware with its own vendor side has its manifest replaced (a GSI keeps whatever the engine brought)
         if (!File(root, "vendor/build.prop").isFile) return
-        // only where a health service of the firmware's own is what can run (the engine's stand-in is the goldfish one of a GSI)
-        val ownHealthService = listOf("vendor/bin/hw", "system/vendor/bin/hw")
-            .flatMap { d -> File(root, d).listFiles().orEmpty().filter { it.isFile } }
-            .any { f -> "health" in f.name && "-service" in f.name && !isEngineX86File("vendor#bin#hw#${f.name}", f) &&
-                !f.name.startsWith("android.hardware.health@2.0-service.goldfish") }
-        if (!ownHealthService) {
-            // a fragment an earlier start wrote is kept only while the service that serves it is in the tree
-            val stale = File(root, "vendor/etc/vintf/manifest/$FRAG_FIRMWARE_HEALTH")
-            if (stale.isFile && stale.delete()) log("vintf: $FRAG_FIRMWARE_HEALTH removed (no health service of the firmware's own in the tree)")
-            return
-        }
         // the firmware's own device manifest, kept aside when the engine's was put in its place
         val aside = listOf("system/.aemu-parked", "system/.aemu-vintf-orig")
         val names = listOf("vendor#etc#vintf#manifest.xml", "vendor#manifest.xml", "system#vendor#etc#vintf#manifest.xml", "system#vendor#manifest.xml")
@@ -4270,14 +4281,16 @@ class TreeFixer(
         val liveFiles = listOf("vendor/etc/vintf/manifest.xml", "vendor/manifest.xml", "system/vendor/etc/vintf/manifest.xml",
             "system/vendor/manifest.xml", "odm/etc/vintf/manifest.xml").map { File(root, it) } +
             listOf("vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest").flatMap { d ->
-                File(root, d).listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".xml") && it.name != FRAG_FIRMWARE_HEALTH }
+                File(root, d).listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".xml") && it.name != FRAG_FIRMWARE_HALS }
             }
         val liveText = liveFiles.filter { it.isFile }.joinToString("\n") { runCatching { it.readText() }.getOrDefault("") }
-        val frag = File(root, "vendor/etc/vintf/manifest/$FRAG_FIRMWARE_HEALTH")
+        // only a HAL the tree can actually start is declared: a HAL that is declared but never registers is waited for without end
+        val wanted: (String) -> Boolean = { pkg -> halFamily(pkg)?.let { halServedInTree(it) } == true }
+        val frag = File(root, "vendor/etc/vintf/manifest/$FRAG_FIRMWARE_HALS")
         if (img.api >= 29) {
-            val body = VintfHealthDeclarations.missingHealthBlocks(origText, liveText)
+            val body = VintfHalDeclarations.missingBlocks(origText, liveText, wanted)
             if (body.isBlank()) {
-                if (frag.isFile) { frag.delete(); log("vintf: $FRAG_FIRMWARE_HEALTH removed (the device manifest declares the firmware's health HALs again)") }
+                if (frag.isFile) { frag.delete(); log("vintf: $FRAG_FIRMWARE_HALS removed (the device manifest declares the firmware's HALs again)") }
                 return
             }
             if (frag.isFile && runCatching { frag.readText() }.getOrDefault("x") == body) return
@@ -4286,12 +4299,13 @@ class TreeFixer(
                 frag.setWritable(true)
                 frag.writeText(body)
                 frag.setReadable(true, false)
-                log("vintf: the firmware's own health HAL declarations are back in $FRAG_FIRMWARE_HEALTH (the engine's device manifest replaced the firmware's, and BatteryService asks the vendor health service for them)")
-            }.onFailure { log("vintf: $FRAG_FIRMWARE_HEALTH could not be written: ${it.message}") }
+                log("vintf: the firmware's own HAL declarations (health / composer / keymaster / memtrack) are back in $FRAG_FIRMWARE_HALS " +
+                    "(the engine's device manifest replaced the firmware's, and BatteryService, SurfaceFlinger, keystore and MemtrackProxy ask for them)")
+            }.onFailure { log("vintf: $FRAG_FIRMWARE_HALS could not be written: ${it.message}") }
             return
         }
         // Android 9 and older read the monolithic manifest only (the fragment directory is an Android 10 feature)
-        val body = VintfHealthDeclarations.missingHealthBlocksForMonolithic(origText, liveText)
+        val body = VintfHalDeclarations.missingBlocksForMonolithic(origText, liveText, wanted)
         if (body.isBlank()) return
         for (rel in listOf("vendor/etc/vintf/manifest.xml", "system/vendor/etc/vintf/manifest.xml", "odm/etc/vintf/manifest.xml")) {
             val f = File(root, rel)
@@ -4302,9 +4316,30 @@ class TreeFixer(
                 val at = text.lastIndexOf("</manifest>")
                 if (at < 0) return@runCatching
                 f.setWritable(true); f.writeText(text.substring(0, at) + body + text.substring(at)); f.setReadable(true, false)
-                log("$rel: the firmware's own health HAL declarations are back (the monolithic manifest is the only one Android ${img.api} reads)")
-            }.onFailure { log("$rel: health declarations could not be added: ${it.message}") }
+                log("$rel: the firmware's own HAL declarations are back (the monolithic manifest is the only one Android ${img.api} reads)")
+            }.onFailure { log("$rel: HAL declarations could not be added: ${it.message}") }
         }
+    }
+
+    /** The part of a HAL's file name a service of it carries: `android.hardware.health@2.0-service` -> `hardware.health@`. */
+    private fun halFamily(pkg: String): String? = when {
+        VintfHalDeclarations.isHealthPackage(pkg) -> "hardware.health@"
+        pkg == "android.hardware.graphics.composer" -> "graphics.composer@"
+        pkg == "android.hardware.keymaster" -> "keymaster@"
+        pkg == "android.hardware.memtrack" -> "memtrack@"
+        else -> null
+    }
+
+    /**
+     * True when the tree has a service ([family] `hardware.health@` matches `android.hardware.health@2.0-service.samsung`,
+     * `vendor.samsung.hardware.health@1.0-service` and so on) or a passthrough implementation of that HAL. A declaration is
+     * only rebuilt for such a HAL: one that is declared and never registers is waited for without end.
+     */
+    private fun halServedInTree(family: String): Boolean {
+        val bins = listOf("vendor/bin/hw", "system/vendor/bin/hw", "odm/bin/hw")
+        if (bins.any { d -> File(root, d).listFiles().orEmpty().any { f -> (f.isFile || isLink(f)) && family in f.name && "-service" in f.name } }) return true
+        val impls = listOf("vendor/lib64/hw", "vendor/lib/hw", "system/vendor/lib64/hw", "system/vendor/lib/hw", "system/lib64/hw", "system/lib/hw")
+        return impls.any { d -> File(root, d).listFiles().orEmpty().any { f -> f.isFile && family in f.name && "-impl" in f.name } }
     }
 
     private val FRAG_GRALLOC2 = "aemu.graphics.gralloc2.xml"
@@ -5690,7 +5725,11 @@ class TreeFixer(
      * hold in the guest. Only 32-bit-firmware trees call this: the file is the firmware's own 32-bit module.
      */
     private fun ensureDefaultHwModule(cls: String) {
-        val dirs = listOf("vendor/lib/hw", "system/vendor/lib/hw", "odm/lib/hw", "system/lib/hw")
+        // a 64-bit tree starts the 64-bit HAL service, which libhardware looks up under vendor/lib64/hw (a firmware of no
+        // 64-bit side only has lib/); the architecture a file is for is not told by its name, so both are looked at
+        val dirs = ArrayList<String>()
+        if (!isPure32Tree(root)) dirs += listOf("vendor/lib64/hw", "system/vendor/lib64/hw", "odm/lib64/hw", "system/lib64/hw")
+        dirs += listOf("vendor/lib/hw", "system/vendor/lib/hw", "odm/lib/hw", "system/lib/hw")
         if (dirs.any { File(root, "$it/$cls.default.so").exists() }) return
         for (dir in dirs) {
             val d = File(root, dir)
@@ -8648,6 +8687,10 @@ class TreeFixer(
             // returns before setupViews() when that check fails, so onResume then dies on a null mWorkspace
             // (NullPointerException at Launcher.onResume, relaunched forever as the only HOME app)
             "proc/versioncheck" to "",
+            // NeoEmu (2026-12-15): BatteryStats reads this file on every external-stats update and, with neither it nor
+            // /d/wakeup_sources there, logs a WTF per update ("neither /proc/wakelocks nor /d/wakeup_sources exists",
+            // E AndroidRuntime "Error reporting WTF"): an empty one is the answer a kernel without the wakelock stats gives.
+            "proc/wakelocks" to "",
             // MediaTek netd opens the relative path "proc/cpuinfo" (GuestVm starts netd inside the guest root);
             // a missing file made fopen return NULL and netd crashed in feof(NULL) on every start
             "proc/cpuinfo" to GUEST_CPUINFO,
