@@ -537,6 +537,17 @@ object SocProfiles {
      * /proc/cpuinfo of [spec]. [guest32]: the firmware's programs are 32-bit ARM, which a 64-bit kernel serves in the
      * ARMv7-compatible layout ("model name", "Features: ... neon vfpv4 ..."); a 64-bit firmware gets the AArch64 layout.
      */
+    /**
+     * Added for NeoEmu (2026-12-15): the clusters a cpuinfo is printed from, with a count of at least one per cluster. [SocSpec.cores]
+     * already clamps to 1..[MAX_CORES], so a spec whose clusters add up to 0 (a hand-built or hand-edited custom chip) reported one
+     * processor through cpuCount but printed no "processor" line at all - an empty /proc/cpuinfo, which the guest's Dalvik/ART reads.
+     * A spec with no clusters at all gets one plain 4-core ARMv8 cluster for the same reason.
+     */
+    private fun clustersOf(spec: SocSpec): List<SocCluster> {
+        val l = spec.clusters.map { if (it.count < 1) it.copy(count = 1) else it }
+        return l.ifEmpty { listOf(SocCluster(1, 0x41, 0, 0xd03, 4, 1500)) }
+    }
+
     fun cpuinfo(spec: SocSpec, guest32: Boolean): String {
         if (spec.isa == SocIsa.X86 && spec.x86 != null) return x86Cpuinfo(spec)
         // (an ARMv6 core only exists on kernels of the ARM_K30 layout)
@@ -557,7 +568,7 @@ object SocProfiles {
                 append("Processor\t: ").append(if (aarch64) "AArch64" else "ARMv7").append(" Processor rev ")
                     .append(spec.clusters.first().revision).append(if (aarch64) " (aarch64)" else " (v7l)").append('\n')
             var n = 0
-            for (c in spec.clusters) repeat(c.count) {
+            for (c in clustersOf(spec)) repeat(c.count) {
                 if (n >= MAX_CORES) return@repeat
                 append("processor\t: ").append(n++).append('\n')
                 // "none": the kernel prints no BogoMIPS line (NVIDIA's 3.18 arm64 kernel of the Pixel C); a cluster may carry its own value (Exynos 5422)
@@ -622,7 +633,7 @@ object SocProfiles {
             return buildString {
                 append("Processor\t: ARMv7 Processor rev ").append(first.revision).append(" (v7l)\n")
                 var n = 0
-                for (cl in spec.clusters) repeat(cl.count) {
+                for (cl in clustersOf(spec)) repeat(cl.count) {
                     if (n >= MAX_CORES) return@repeat
                     append("processor\t: ").append(n++).append('\n')
                     val bogo = cl.bogoMips.ifBlank { specBogo }
@@ -669,7 +680,7 @@ object SocProfiles {
             return buildString {
                 if (!perCpuHeader) append("Processor\t: AArch64 Processor rev ").append(spec.clusters.first().revision).append(" (aarch64)\n")
                 var n = 0
-                for (c in spec.clusters) repeat(c.count) {
+                for (c in clustersOf(spec)) repeat(c.count) {
                     if (n >= MAX_CORES) return@repeat
                     append("processor\t: ").append(n++).append('\n')
                     if (perCpuHeader) {
@@ -715,7 +726,7 @@ object SocProfiles {
         val bogo = spec.bogoMips.ifBlank { "52.00" }
         return buildString {
             var n = 0
-            for (c in spec.clusters) repeat(c.count) {
+            for (c in clustersOf(spec)) repeat(c.count) {
                 if (n >= MAX_CORES) return@repeat
                 append("processor\t: ").append(n++).append('\n')
                 if (!aarch64 && style == CpuinfoStyle.A64_K49) append("model name\t: ARMv8 Processor rev ").append(c.revision).append(" (v8l)\n")
@@ -754,8 +765,11 @@ object SocProfiles {
         val bogo = "%.2f".format(base * 2.0)
         return buildString {
             for (n in 0 until total) {
-                val core = n % cores
-                val thread = n / cores
+                // Fixed for NeoEmu (2026-12-15): an x86 kernel numbers the siblings of a core one after the other, so a
+                // 2-core / 4-thread chip reads core id 0,0,1,1 with apicid 0,1,2,3 (the previous n % cores gave 0,1,0,1 with
+                // apicid 0,2,1,3, a layout no Intel cpuinfo has; SocProfileTest.x86ChipFillsAnX86Cpuinfo).
+                val core = n / perCore
+                val thread = n % perCore
                 val apic = if (perCore == 1) core * x86ApicStride(x) else core * 2 + thread
                 append("processor\t: ").append(n).append('\n')
                 append("vendor_id\t: ").append(x.vendorId).append('\n')
@@ -981,7 +995,7 @@ object SocProfiles {
         if (spec.arch >= 8) {
             var i = 0
             val regs = !spec.cpuinfoStyle.styled || spec.cpuinfoStyle.cpuRegs
-            for (c in spec.clusters) repeat(c.count) {
+            for (c in clustersOf(spec)) repeat(c.count) {
                 if (i >= MAX_CORES) return@repeat
                 if (!regs) { i++; return@repeat }
                 val midr = (c.implementer.toLong() shl 24) or (c.variant.toLong() shl 20) or (0xfL shl 16) or (c.part.toLong() shl 4) or c.revision.toLong()
@@ -1277,7 +1291,7 @@ object SocProfiles {
         }
         if (spec != null) {
             val freqs = ArrayList<Pair<Int, Int>>()
-            for (c in spec.clusters) repeat(c.count) { freqs += (c.minMhz * 1000) to maxOf(c.maxMhz, c.minMhz) * 1000 }
+            for (c in clustersOf(spec)) repeat(c.count) { freqs += (c.minMhz * 1000) to maxOf(c.maxMhz, c.minMhz) * 1000 }
             val n = spec.cores
             return SocResolved(spec.id, spec.label, cpuinfo(spec, guest32), soc0Files(spec), props(spec, api), n, freqs.take(n), spec.gpuVendor, spec.gpuRenderer, files(spec))
         }

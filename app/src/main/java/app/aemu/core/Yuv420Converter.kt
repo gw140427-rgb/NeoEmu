@@ -30,6 +30,16 @@ object Yuv420Converter {
         if (cw == width && ch == height && (left and 1) == 0 && (top and 1) == 0 &&
             planes[0].pixelStride == 1 && planes[1].pixelStride == planes[2].pixelStride && planes[1].pixelStride in 1..2) {
             val y = planes[0]
+            // Fixed for NeoEmu (2026-12-15): the fast path read rows straight from the buffer, so a plane shorter than the crop
+            // threw BufferUnderflowException out of the camera bridge instead of the IllegalArgumentException the callers catch
+            // (Yuv420ConverterTest.rejectsTruncatedPlane). Check the whole range once, as the sample() path does per pixel.
+            val yEnd = y.buffer.position().toLong() + (top + height - 1).toLong() * y.rowStride + left + width
+            require(yEnd <= y.buffer.limit())
+            // the chroma planes are read at the last row/column of the crop, at their own pixel stride
+            for (p in listOf(planes[1], planes[2])) {
+                val pEnd = p.buffer.position().toLong() + (top / 2 + height / 2 - 1).toLong() * p.rowStride + (left / 2 + width / 2 - 1).toLong() * p.pixelStride + 1
+                require(pEnd <= p.buffer.limit())
+            }
             for (row in 0 until height) {
                 val b = y.buffer.duplicate(); b.position(y.buffer.position() + (top + row) * y.rowStride + left)
                 b.get(out, row * width, width)
