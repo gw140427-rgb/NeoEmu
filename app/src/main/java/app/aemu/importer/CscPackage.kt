@@ -27,15 +27,20 @@ internal object CscPackage {
     private const val MAX_NESTED = 160L shl 20
 
     private val CONTAINER_EXT = Regex("(?i).*\\.(rfs|img|zip|tar|md5|bin|ext4|gz|xz|bz2|tgz|7z)$")
-    // A CSC container is named CSC_* / HOME_CSC_* (or CSC.*): the CSC version code inside a PDA name
-    // (AP_G960NKSU1CSC2, BL_G960NKSU1CSC2, ...) also contains "CSC" and must not match, or the whole
-    // Odin AP/BL tar is swallowed as a CSC package and the import ends with no system partition.
+    // A CSC container is named CSC_* / HOME_CSC_* (or CSC.*), or carries Odin's older middle form GT-xxxx-CSC-<code>.tar.md5: the
+    // CSC version code inside a PDA name (AP_G960NKSU1CSC2, BL_G960NKSU1CSC2, ...) also contains "CSC" and must not match, or the
+    // whole Odin AP/BL tar is swallowed as a CSC package and the import ends with no system partition. That is why the middle form
+    // needs a separator on both sides of the word, which a PDA version code never has.
     private val CSC_WORD = Regex("(?i)^(home_)?csc(_|\\.)")
+    /** Fixed for NeoEmu (2026-12-15): Odin's `GT-I5500-CSC-SERJJ2.tar.md5` (the CSC package of the first Galaxy firmwares) was not
+     * recognised, so its system/csc (customer.xml, sales_code.dat) was never imported and the guest ran with the empty CSC stub.
+     * The package name is the only thing that says so: the volume inside is `csc.rfs` or a zip whose entries say nothing. */
+    private val CSC_MIDDLE = Regex("(?i)(^|[-_.])csc([-_.]|$)")
     private val SAFE_NAME = Regex("[A-Za-z0-9._+-]+")
     private val KNOWN = setOf("customer.xml", "others.xml", "sales_code.dat", "contents.db", "isnew_csc.txt", "feature.xml")
 
     /** A package or image whose file name says CSC ("GT-I5500-CSC-SERJJ2.tar.md5", "csc.rfs", "CSC_SER.zip"). */
-    fun isCscContainer(base: String) = CONTAINER_EXT.matches(base) && CSC_WORD.containsMatchIn(base)
+    fun isCscContainer(base: String) = CONTAINER_EXT.matches(base) && (CSC_WORD.containsMatchIn(base) || CSC_MIDDLE.containsMatchIn(base))
 
     /** "system/csc/customer.xml", "csc/customer.xml" or a bare "customer.xml" -> "system/csc/customer.xml"; anything else null. */
     fun target(path: String): String? {

@@ -80,11 +80,11 @@ class WifiEmuTest {
         assertFalse(WifiEmu.supported(Engine.KK, 19, true, false))
         assertFalse(WifiEmu.supported(Engine.KK, 19, false, true))
     }
-    @Test fun androidEightToSeventeenRunOnTheSixtyFourBitEngine() {
-        for (api in 26..37) assertTrue("api $api", WifiEmu.supported(Engine.N64, api, false, false))
+    @Test fun androidEightToEighteenRunOnTheSixtyFourBitEngine() {
+        // Android 18 (API 38) keeps the Wi-Fi service of 17 (see WifiEmu.TREBLE_MAX_API / AndroidRelease)
+        for (api in 26..38) assertTrue("api $api", WifiEmu.supported(Engine.N64, api, false, false))
         for (api in 14..25) assertTrue("api $api", WifiEmu.supported(Engine.N64, api, false, false))
         assertFalse(WifiEmu.supported(Engine.N64, 13, false, false))
-        assertFalse(WifiEmu.supported(Engine.N64, 38, false, false))
         assertFalse(WifiEmu.supported(Engine.N64, 30, true, false))    // recovery
         assertFalse(WifiEmu.supported(Engine.N64, 30, false, true))    // native UI / low power boot
         assertFalse(WifiEmu.supported(Engine.KK, 26, false, false))
@@ -96,20 +96,21 @@ class WifiEmuTest {
         bootclasspath = "", exports = emptyMap(), dirs = emptyList(), services = emptyList(), sdcardPath = "",
         settings = VmSettings(), createdAt = 0,
     )
-    @Test fun settingsOfferWifiForAndroidEightToSeventeenWhateverEngineIsStored() {
-        for (api in 26..37) {
+    @Test fun settingsOfferWifiForAndroidEightToEighteenWhateverEngineIsStored() {
+        for (api in 26..38) {
             assertTrue("arm64 api $api", WifiEmu.offered(stored(api, "arm64-v8a")))
             assertTrue("32-bit api $api", WifiEmu.offered(stored(api)))
         }
-        assertFalse(WifiEmu.offered(stored(38, "arm64-v8a")))
         // 32-bit translation off: the firmware stays on the universal engine, which has no service for 8.0+
         assertFalse(WifiEmu.offered(stored(30).let { it.copy(settings = it.settings.copy(translate32 = false)) }))
         // older firmware keeps the universal engine and its range
         for (api in listOf(9, 10, 14, 19, 25)) assertTrue("api $api", WifiEmu.offered(stored(api)))
-        for (api in listOf(8, 11, 12, 13)) assertFalse("api $api", WifiEmu.offered(stored(api)))
+        // Android 1.5 - 2.2 (API 1 - 8) and Honeycomb 3.x (11 - 13) are served on the universal engine too (WifiEmu.EARLY_*,
+        // HONEYCOMB_*, added 2026-12-07), so they are offered as well; only 8.0+ on a 32-bit image without translation is not
+        for (api in listOf(8, 11, 12, 13)) assertTrue("api $api", WifiEmu.offered(stored(api)))
     }
     @Test fun propertiesRoundTrip() {
-        val s = VmSettings(wifi = true, wifiSsid = "Мой \"Wi-Fi\" = test", wifiPassword = "pa ss:w0rd#!")
+        val s = VmSettings(wifi = true, wifiSsid = "Мой \"Wi-Fi\" = test", wifiPassword = "pa ss:w0rd#!", wifiSecurity = WifiSecurity.WPA2)
         val p = Properties().apply { load(String(WifiEmu.encode(WifiEmu.properties(s)), Charsets.ISO_8859_1).let(::StringReader)) }
         assertEquals(s.wifiSsid, p.getProperty("ssid"))
         assertEquals("true", p.getProperty("secured"))

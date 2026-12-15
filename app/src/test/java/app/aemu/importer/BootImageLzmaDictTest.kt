@@ -25,10 +25,17 @@ class BootImageLzmaDictTest {
     private fun trailer() = cpio("TRAILER!!!", ByteArray(0), 0)
 
     private fun lzma(data: ByteArray, dict: Int): ByteArray {
+        // Fixed for NeoEmu (2026-12-15): the encoder's match finder allocates about eleven int arrays of the dictionary size, so
+        // packing the fixture with a 64 MiB dictionary needed ~700 MB of heap and the test died with OutOfMemoryError (it only
+        // passed where the test JVM happened to get a large heap). The bytes do not need a 64 MiB window: the stream is written
+        // with a small one and the dictionary field of the .lzma header is then raised to [dict], which is the field the decoder
+        // sizes its window from - exactly what this test is about.
         val out = ByteArrayOutputStream()
-        val opts = LZMA2Options().apply { dictSize = dict }
+        val opts = LZMA2Options().apply { dictSize = minOf(dict, 1 shl 20) }
         LZMAOutputStream(out, opts, -1).use { it.write(data) }   // .lzma ("alone") stream with an end marker, like `lzma -9`
-        return out.toByteArray()
+        val b = out.toByteArray()
+        for (i in 0 until 4) b[1 + i] = ((dict ushr (8 * i)) and 0xff).toByte()   // props(1) | dictSize(4, LE) | size(8)
+        return b
     }
 
     /** zImage-like blob: 4 KiB of non-magic bytes, then the packed kernel (1.2 MiB of filler + a two-stage initramfs). */

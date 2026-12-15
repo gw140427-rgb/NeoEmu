@@ -22,8 +22,8 @@ class CameraSupportTest {
     }
 
     @Test fun nativeEngineRange() {
-        assertTrue(CameraSupport.supported(Engine.N64, 21)); assertTrue(CameraSupport.supported(Engine.N64, 37))
-        assertFalse(CameraSupport.supported(Engine.N64, 20)); assertFalse(CameraSupport.supported(Engine.N64, 38))
+        assertTrue(CameraSupport.supported(Engine.N64, 21)); assertTrue(CameraSupport.supported(Engine.N64, 38))
+        assertFalse(CameraSupport.supported(Engine.N64, 20))   // 39 and up take the rules of 38, not a range end
     }
 
     @Test fun legacyAssets() {
@@ -98,8 +98,8 @@ class CameraSupportTest {
         assertEquals(5, CameraSupport.STACK34_FILES.size)
         assertTrue(CameraSupport.stack34Applies(Engine.N64, 28))
         assertTrue(CameraSupport.stack34Applies(Engine.N64, 37))
+        assertTrue(CameraSupport.stack34Applies(Engine.N64, 38))   // Android 18 keeps the 3.4 HAL
         assertTrue(!CameraSupport.stack34Applies(Engine.N64, 27))
-        assertTrue(!CameraSupport.stack34Applies(Engine.N64, 38))
         assertTrue(!CameraSupport.stack34Applies(Engine.KK, 30))
     }
 
@@ -112,7 +112,8 @@ class CameraSupportTest {
 
     @Test fun aidlProviderRange() {
         assertFalse(CameraSupport.aidlProviderApplies(Engine.N64, 32)); assertTrue(CameraSupport.aidlProviderApplies(Engine.N64, 33))
-        assertTrue(CameraSupport.aidlProviderApplies(Engine.N64, 37)); assertFalse(CameraSupport.aidlProviderApplies(Engine.N64, 38))
+        assertTrue(CameraSupport.aidlProviderApplies(Engine.N64, 37)); assertTrue(CameraSupport.aidlProviderApplies(Engine.N64, 38))
+        assertFalse(CameraSupport.aidlProviderApplies(Engine.N64, 31))
         assertFalse(CameraSupport.aidlProviderApplies(Engine.KK, 34))
     }
 

@@ -3863,7 +3863,8 @@ class TreeFixer(
         if (gone.isEmpty()) return
         val hal = Regex("[ \\t]*<hal\\b[^>]*>.*?</hal>[ \\t]*\\r?\\n?", RegexOption.DOT_MATCHES_ALL)
         val name = Regex("<name>\\s*android\\.hardware\\.keymaster\\s*</name>")
-        val version = Regex("<version>\\s*([0-9.]+)\\s*</version>")
+        // (VINTF lets one <hal> block list several versions: 3.0 and 4.0 together is a layout Samsung uses)
+        val versionElement = Regex("[ \\t]*<version>\\s*([0-9.]+)\\s*</version>[ \\t]*\\r?\\n?")
         val fragDirs = listOf("vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest", "odm/etc/vintf/manifest")
         val origDir = File(root, "system/.aemu-vintf-orig")
         val files = listOf("vendor/etc/vintf/manifest.xml", "vendor/manifest.xml", "system/vendor/manifest.xml",
@@ -3877,9 +3878,14 @@ class TreeFixer(
                 val out = hal.replace(f.readText()) { m ->
                     val block = m.value
                     if (!name.containsMatchIn(block)) return@replace block
-                    // a block may list several versions: it goes only when every one of them has no host
-                    val versions = version.findAll(block).map { it.groupValues[1] }.toList()
-                    if (versions.isNotEmpty() && versions.all { it in gone }) { dropped += versions.joinToString("/"); "" } else block
+                    // the versions go one by one: a block that lists 3.0 and 4.0 keeps 3.0, which the engine's host serves
+                    val versions = versionElement.findAll(block).map { it.groupValues[1] }.toList()
+                    val doomed = versions.filter { it in gone }
+                    if (doomed.isEmpty()) return@replace block
+                    dropped += doomed.joinToString("/")
+                    val kept = versionElement.replace(block) { v -> if (v.groupValues[1] in gone) "" else v.value }
+                    // nothing keeps this block declared: the whole <hal> goes
+                    if (versionElement.findAll(kept).none()) "" else kept
                 }
                 if (dropped.isEmpty()) return@runCatching
                 if (f.parentFile?.relativeTo(root)?.path in fragDirs) backupOnce(f, File(origDir, f.relativeTo(root).path.replace('/', '#')))

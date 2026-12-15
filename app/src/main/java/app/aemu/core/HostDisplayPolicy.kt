@@ -6,9 +6,18 @@ package app.aemu.core
  * navigation bar, floating pads) follows the host's rotation as one; the guest keeps its own orientation and size.
  */
 internal object HostDisplayPolicy {
-    /** Every device follows the host's rotation (phones used to stay locked to their natural orientation). */
-    @Suppress("UNUSED_PARAMETER")
-    fun rotateWindow(smallestWidthDp: Int) = true
+    /** Android's own tablet breakpoint (Configuration.SMALLEST_SCREEN_WIDTH_DP_UNDEFINED is 0 on a phone that never reports one). */
+    const val TABLET_MIN_WIDTH_DP = 600
+    /**
+     * Whether the VM window may turn with the host's rotation at all: a tablet (smallest width 600 dp and up) may, a phone's
+     * window stays in its natural orientation (its guest UI is laid out for it). Read as the `tablet` flag by the callers
+     * (VmActivity, AppSettingsActivity), so every row below (navbar turns, icon rotation, floating pads) depends on it.
+     *
+     * Fixed for NeoEmu (2026-12-15): the body had become a constant `true`, which made every phone take the tablet path: the
+     * navigation bar and the floating pads were rotated by the window's own turn instead of the physical one, so the pads sat
+     * 90 degrees off after a rotation (HostDisplayPolicyTest.tabletsCanRotateButPhonesRemainFixed).
+     */
+    fun rotateWindow(smallestWidthDp: Int) = smallestWidthDp >= TABLET_MIN_WIDTH_DP
     fun controlsTurns(tablet: Boolean, rotateNavbar: Boolean, windowTurns: Int) =
         if (tablet && !rotateNavbar) Math.floorMod(windowTurns, 4) else 0
     fun controlIconRotation(tablet: Boolean, rotateNavbar: Boolean, physicalTurns: Int, windowTurns: Int) =

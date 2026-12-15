@@ -34,6 +34,8 @@ data class ImportState(
     val done: GuestImage? = null,
     /** Several images of one partition were found: the import waits for [LibraryModel.answerChoice]. */
     val choice: PartitionPrompt? = null,
+    /** Added for NeoEmu 2026-12-15: the type of import this run does ("빠른 임포트" / fast: see [Importer]'s `fast`). */
+    val fast: Boolean = false,
 )
 
 class LibraryModel(app: Application) : AndroidViewModel(app) {
@@ -71,8 +73,12 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
         _import.value = ImportState(active = true, file = names.joinToString(", "), step = lctx.getString(R.string.import_start))
         viewModelScope.launch(Dispatchers.IO) {
             val log = ArrayList<String>()
+            // the library screen's "빠른 임포트" switch decides; the flag is copied into the state so the card can say which kind ran
+            val fast = app.aemu.AppPrefs.fastImport(ctx)
+            _import.value = _import.value.copy(fast = fast)
             val imp = Importer(ctx,
                 onProgress = { step, p -> _import.value = _import.value.copy(step = step, progress = if (p >= 0) p else _import.value.progress.takeIf { it >= 0 } ?: -1f) },
+                fast = fast,
                 log = { s -> log.add(s); _import.value = _import.value.copy(log = log.takeLast(50)) })
             imp.chooser = PartitionChooser { prompt -> ask(prompt) }
             importer = imp
