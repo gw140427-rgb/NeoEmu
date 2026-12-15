@@ -60,7 +60,7 @@ class SdCardSpoofTest {
 
     @Test fun offAndUnavailableImageGiveNoCard() {
         assertNull(SdCardSpoof.config(VmSettings()))
-        assertNull(SdCardSpoof.sysfs(null))
+        assertTrue(SdCardSpoof.sysfs(null).isEmpty())
         if (!SdCardSpoof.IMAGE_CONTENT) assertNull(SdCardSpoof.config(VmSettings(sdSource = SdSource.IMAGE.id)))
         assertEquals(SdSource.DIRECTORY, SdCardSpoof.config(VmSettings(sdSource = SdSource.DIRECTORY.id))?.source)
     }

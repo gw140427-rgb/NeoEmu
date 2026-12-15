@@ -53,7 +53,7 @@ class DeviceSkinTest {
         assertEquals(1248, l.guest.height)
         assertEquals(749, l.guest.width)
         assertTrue(l.guest.left >= l.screen.left && l.guest.right <= l.screen.right)
-        assertEquals(NavButton.HOME, l.keys.single().first)
+        assertEquals(SkinAction.Nav(NavButton.HOME), l.keys.single().first)
         assertEquals(DeviceSkin.Box(444, 1632, 192, 192), l.keys.single().second)
     }
 

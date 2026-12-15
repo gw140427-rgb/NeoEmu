@@ -192,8 +192,12 @@ class LegacyFirmwareTest {
         legacySystem(root)
         File(root, "android").mkdirs()
         Files.createSymbolicLink(File(root, "android/x").toPath(), java.nio.file.Paths.get("nowhere"))
-        assertTrue(LegacyFirmware.ensureLayout(root).isEmpty())
+        // the javalib tree has no system/framework, so that link is still made; the android directory, which has somebody's
+        // link in it, must not be replaced
+        val made = LegacyFirmware.ensureLayout(root)
+        assertFalse(made.any { it.startsWith("android") })
         assertFalse(Files.isSymbolicLink(File(root, "android").toPath()))
+        assertTrue(Files.isSymbolicLink(File(root, "android/x").toPath()))
     }
 
     @Test fun anEmptyAndroidDirectoryOfAModernTreeIsLeftAlone() = tree { root ->

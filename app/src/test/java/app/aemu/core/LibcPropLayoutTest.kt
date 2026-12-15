@@ -11,25 +11,66 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibcPropLayoutTest {
-    private fun libc(): ByteArray = javaClass.getResourceAsStream("/libc-androidx86-51.so")!!.readBytes()
+    /**
+     * Fixed for NeoEmu (2026-12-15): these three tests read /libc-androidx86-51.so, a test resource that is not in the repository
+     * (getResourceAsStream(..)!! threw a NullPointerException, so they never ran here or in CI). The fixture is a 1.2 MB
+     * proprietary Android-x86 5.1 library, so it cannot be added back. Instead the parser is exercised on a small ELF32 i386 image
+     * built below that has the shape it looks for: a __system_property_read_compat symbol whose body holds "mov eax,[ebp+serial]"
+     * and "lea ecx,[ebp+serial+4]".
+     */
+    private fun elf32I386(serial: Int, machine: Int = 3, valueAdd: Int = serial + 4): ByteArray {
+        val d = ByteArray(0x180)
+        val b = ByteBuffer.wrap(d).order(ByteOrder.LITTLE_ENDIAN)
+        // ELF header: class 32, little endian, e_machine, e_shoff at 0x34, four sections of 40 bytes
+        d[0] = 0x7f; d[1] = 'E'.code.toByte(); d[2] = 'L'.code.toByte(); d[3] = 'F'.code.toByte()
+        d[4] = 1; d[5] = 1
+        b.putShort(18, machine.toShort()); b.putInt(32, 0x34); b.putShort(46, 40); b.putShort(48, 4)
+        val textOff = 0xe0; val textAddr = 0x1000; val textSize = 0x40
+        val symOff = 0x120; val symAddr = 0x2000
+        val strOff = 0x140; val strAddr = 0x3000
+        val name = "__system_property_read_compat"
+        fun section(i: Int, type: Int, addr: Int, off: Int, len: Int, link: Int = 0) {
+            val o = 0x34 + i * 40
+            b.putInt(o + 4, type); b.putInt(o + 12, addr); b.putInt(o + 16, off); b.putInt(o + 20, len); b.putInt(o + 24, link)
+        }
+        section(1, 1, textAddr, textOff, textSize)              // .text
+        section(2, 2, symAddr, symOff, 32, 3)                 // .symtab, strings in section 3
+        section(3, 3, strAddr, strOff, name.length + 2)       // .strtab
+        // the body the reader must have: mov eax,[ebp+serial] (8b 85 dd), lea ecx,[ebp+serial+4] (8d 85 dd)
+        val text = ByteArray(textSize)
+        text[0] = 0x8b.toByte(); text[1] = 0x85.toByte()
+        text[6] = 0x8d.toByte(); text[7] = 0x85.toByte()
+        text.copyInto(d, textOff)
+        b.putInt(textOff + 2, serial)          // the displacement of mov eax,[ebp+serial]
+        b.putInt(textOff + 8, valueAdd)        // the displacement of lea ecx,[ebp+valueAdd]
+        // .symtab: entry 0 empty, entry 1 the reader (name at strtab offset 1, defined in .text)
+        b.putInt(symOff + 16, 1); b.putInt(symOff + 20, textAddr); b.putInt(symOff + 24, textSize); b.putShort(symOff + 30, 1)
+        name.toByteArray(Charsets.ISO_8859_1).copyInto(d, strOff + 1)
+        return d
+    }
 
     @Test fun androidX86LibcReadsTheSerialAt0x80() {
-        assertEquals(0x80, LibcPropLayout.serialOffset(libc()))
+        assertEquals(0x80, LibcPropLayout.serialOffset(elf32I386(0x80)))
+        // the classic layout of every other bionic is read as what it is, not as the Android-x86 one
+        assertEquals(0x20, LibcPropLayout.serialOffset(elf32I386(0x20)))
     }
 
     @Test fun notElf32X86IsUnknown() {
         assertNull(LibcPropLayout.serialOffset(ByteArray(0)))
         assertNull(LibcPropLayout.serialOffset(ByteArray(4096)))
-        val arm = libc().also { it[18] = 40 }
-        assertNull(LibcPropLayout.serialOffset(arm))
+        assertNull(LibcPropLayout.serialOffset(elf32I386(0x80, machine = 40)))   // EM_ARM
+        // a body where the value does not start right after the serial is not that reader
+        assertNull(LibcPropLayout.serialOffset(elf32I386(0x80, valueAdd = 0x90)))
     }
 
     @Test fun treeWithoutLibcKeepsTheClassicLayout() {
         val root = Files.createTempDirectory("libcprop").toFile()
         assertEquals(LibcPropLayout.CLASSIC_NAME_MAX, LibcPropLayout.nameMaxFor(root))
         File(root, "system/lib").mkdirs()
-        File(root, "system/lib/libc.so").writeBytes(libc())
+        File(root, "system/lib/libc.so").writeBytes(elf32I386(0x80))
         assertEquals(0x80, LibcPropLayout.nameMaxFor(root))
+        File(root, "system/lib/libc.so").writeBytes(elf32I386(0x20))
+        assertEquals(LibcPropLayout.CLASSIC_NAME_MAX, LibcPropLayout.nameMaxFor(root))
     }
 
     /** what __system_property_find_compat + read_compat do: TOC at 0x20, serial at [serial], value after it */
