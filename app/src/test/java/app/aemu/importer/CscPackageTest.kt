@@ -67,6 +67,13 @@ class CscPackageTest {
         assertNull(CscPackage.target("system/csc/../../bin/su"))
         assertNull(CscPackage.target("system/csc"))
         assertNull(CscPackage.target("vendor/csc/customer.xml"))
+        // OMC era (S20+): the partition is kept, a bare omc/ tree lands in product/omc
+        assertEquals("prism/omc/KOO/etc/customer.xml", CscPackage.target("prism/omc/KOO/etc/customer.xml"))
+        assertEquals("optics/omc/SKC/cscfeature.xml", CscPackage.target("optics/omc/SKC/CSCFEATURE.XML"))
+        assertEquals("product/omc/KOO/sales_code.dat", CscPackage.target("omc/KOO/sales_code.dat"))
+        assertEquals("system/product/omc/KOO/customer.xml", CscPackage.target("system/product/omc/KOO/customer.xml"))
+        assertNull(CscPackage.target("vendor/omc/KOO/customer.xml"))
+        assertNull(CscPackage.target("prism/omc/../../bin/su"))
     }
 
     @Test fun containerNamesNeedTheCscWord() {

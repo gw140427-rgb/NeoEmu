@@ -32,6 +32,8 @@ object VintfHealthDeclarations {
         val pkg: String,
         val version: String,
         val transport: String,
+        val format: String = "hidl",
+        val fqnames: List<String> = emptyList(),
         /** interface name to the instance names it declares, in manifest order */
         val interfaces: List<Pair<String, List<String>>>
     ) {
@@ -43,13 +45,22 @@ object VintfHealthDeclarations {
     fun parse(manifestText: String): List<Hal> = halBlock.findAll(manifestText).mapNotNull { m ->
         val block = m.value
         val pkg = nameTag.find(block)?.groupValues?.get(1) ?: return@mapNotNull null
-        val version = versionTag.find(block)?.groupValues?.get(1) ?: return@mapNotNull null
+        // AIDL declarations (Android 12+ Samsung health) may carry no <version> at all, only fqnames
+        val format = Regex("<hal\\b[^>]*\\bformat=\"([a-z]+)\"").find(block)?.groupValues?.get(1) ?: "hidl"
+        val fqnames = Regex("<fqname>\\s*([^<\\s]+)\\s*</fqname>").findAll(block).map { it.groupValues[1] }.toList()
+        val version = versionTag.find(block)?.groupValues?.get(1)
+            ?: fqnames.firstNotNullOfOrNull { Regex("^@(\\d+)\\.").find(it)?.groupValues?.get(1) }
+            ?: if (format == "aidl") "1" else return@mapNotNull null
         val transport = transportTag.find(block)?.value?.trim() ?: "<transport>hwbinder</transport>"
         val interfaces = interfaceBlock.findAll(block).mapNotNull { i ->
             val iface = nameTag.find(i.value)?.groupValues?.get(1) ?: return@mapNotNull null
             iface to instanceTag.findAll(i.value).map { it.groupValues[1] }.toList()
         }.toList()
-        Hal(pkg, version, transport, interfaces)
+        // an AIDL block names its instances only in fqnames ("ISehHealth/sehhealth")
+        val allInterfaces = if (interfaces.isNotEmpty()) interfaces else
+            fqnames.mapNotNull { fq -> fq.substringAfterLast('@').split('/').takeIf { it.size == 2 }?.let { it[0] to listOf(it[1]) } }
+                .groupBy({ it.first }, { it.second.single() }).map { (k, v) -> k to v }
+        Hal(pkg, version, transport, format, fqnames, allInterfaces)
     }.toList()
 
     /**
@@ -84,11 +95,16 @@ object VintfHealthDeclarations {
             }
             if (interfaces.isEmpty()) continue
             if (out.isNotEmpty()) out.append('\n')
-            out.append("    <hal format=\"hidl\">\n")
+            out.append("    <hal format=\"").append(hal.format).append("\">\n")
             out.append("        <name>").append(hal.pkg).append("</name>\n")
-            out.append("        ").append(hal.transport).append('\n')
-            out.append("        <version>").append(hal.version).append("</version>\n")
-            for ((iface, names) in interfaces) {
+            if (hal.format == "hidl") {
+                out.append("        ").append(hal.transport).append('\n')
+                out.append("        <version>").append(hal.version).append("</version>\n")
+            }
+            if (hal.format == "aidl") {
+                for ((iface, names) in interfaces) for (n in names)
+                    out.append("        <fqname>").append(iface).append('/').append(n).append("</fqname>\n")
+            } else for ((iface, names) in interfaces) {
                 out.append("        <interface>\n")
                 out.append("            <name>").append(iface).append("</name>\n")
                 for (n in names) out.append("            <instance>").append(n).append("</instance>\n")

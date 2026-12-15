@@ -340,7 +340,7 @@ object InitPlan {
      */
     internal fun declaredHals(root: File): Map<String, HalDecl>? {
         val files = ArrayList<File>()
-        for (d in listOf("vendor", "system/vendor", "odm")) {
+        for (d in listOf("vendor", "system/vendor", "odm", "system/odm", "system_ext", "system/system_ext", "product", "system/product")) {
             files += File(root, "$d/etc/vintf/manifest.xml")
             files += File(root, "$d/manifest.xml")
             File(root, "$d/etc/vintf/manifest").listFiles()?.filter { it.isFile && it.name.endsWith(".xml") }?.let { files += it }
@@ -479,12 +479,15 @@ object InitPlan {
         // the keymaster client retries its trustlet session for ever ("vendor.tzts_daemon is different from
         // Ready", "skeymaster is not registered yet, try N"). The engine's software keymaster answers instead.
         "tzts_daemon",
+        // Samsung secure-world / Knox daemons of the One UI generations: no TEE here, they retry
+        // their trustlet session for ever and nothing in the framework waits for them by name.
+        "vaultkeeper", "knoxguard", "teegris_daemon", "sec_tee_daemon",
     )
     private val SKIP_BIN = setOf(
         "logwrapper", "aal", "mdpd", "dpfd", "sh", "rild", "vold", "wpa_supplicant", "dhcpcd", "bluetoothd", "hciattach", "btld", "adbd",
         "sdcard", "gpsd", "gps", "akmd", "orientationd", "geomagneticd", "sensor", "charging", "playlpm", "lpm", "lpmkey", "bootanimation",
         "rmt_storage", "qmuxd", "netmgrd", "thermald", "mpdecision", "thermal-engine", "fm_", "wifi", "wifi_", "gps_", "hostapd", "mediaserver",
-        "common_time", "tf_daemon", "tzts_daemon", "drexe", "npsmobex", "immvibed", "cbd", "smdexe", "ddexe", "mdm_helper", "rilproxy",
+        "common_time", "tf_daemon", "tzts_daemon", "vaultkeeper", "knoxguard", "teegris", "drexe", "npsmobex", "immvibed", "cbd", "smdexe", "ddexe", "mdm_helper", "rilproxy",
         // Qualcomm: камера, TrustZone, модем — лезут в /dev своего железа и сыплют ошибками
         "mm-qcamera", "qcamerasvr", "qseecomd", "bridgemgrd", "irsc_util", "mm-pp-daemon", "ks", "qcks", "efsks",
         "sensors.qcom", "location-mq", "xtwifi", "quipc", "usf_", "adsprpcd", "subsystem_ramdump",

@@ -594,23 +594,28 @@ class TreeFixer(
      */
     private fun seedSamsungCsc() {
         runCatching {
-            val samsung = isSamsungFirmware()
-            val f = File(root, "system/csc/customer.xml")
-            if (!samsung || !File(root, "system/app").isDirectory) return
-            f.parentFile?.mkdirs()
+            if (!isSamsungFirmware() || !File(root, "system/app").isDirectory) return
             // sales_code.dat missing made AT_Distributor fail and left CSC properties empty
-            // (SM-G960N 2026-12-13); seed a neutral code only when no real CSC is present.
-            val sales = File(root, "system/csc/sales_code.dat")
-            if (!sales.exists()) {
-                sales.writeText("KOO\n")
-                sales.setReadable(true, false)
-                log("csc: wrote /system/csc/sales_code.dat (KOO, no CSC partition imported)")
+            // (SM-G960N 2026-12-13); seed a neutral code only where no real CSC/OMC is present.
+            // Android 9 reads /system/csc, the S20+ generations read the OMC tree in prism/optics/
+            // product (SamsungCompat.CSC_DIRS): seed every one of those the tree actually has.
+            val customer = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CustomerData>\n  <GeneralInfo>\n    <SalesCode>KOO</SalesCode>\n  </GeneralInfo>\n  <Settings>\n  </Settings>\n</CustomerData>\n"
+            for (dir in SamsungCompat.CSC_DIRS) {
+                if (!SamsungCompat.cscDirWanted(dir) { File(root, it).isDirectory }) continue
+                val base = File(root, dir)
+                base.mkdirs()
+                val sales = File(base, "sales_code.dat")
+                if (!sales.exists()) {
+                    sales.writeText("KOO\n"); sales.setReadable(true, false)
+                    log("csc: wrote /$dir/sales_code.dat (KOO, no CSC partition imported)")
+                }
+                val f = File(base, "customer.xml")
+                if (!f.exists()) {
+                    f.writeText(customer); f.setReadable(true, false)
+                    log("csc: wrote an empty /$dir/customer.xml (Samsung Messaging needs the file)")
+                }
+                base.setReadable(true, false); base.setExecutable(true, false)
             }
-            if (f.exists()) return
-            f.writeText("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CustomerData>\n  <GeneralInfo>\n    <SalesCode>KOO</SalesCode>\n  </GeneralInfo>\n  <Settings>\n  </Settings>\n</CustomerData>\n")
-            f.setReadable(true, false)
-            f.parentFile?.setReadable(true, false); f.parentFile?.setExecutable(true, false)
-            log("csc: wrote an empty /system/csc/customer.xml (Samsung Messaging needs the file)")
         }.onFailure { log("csc: cannot write customer.xml: ${it.message}") }
     }
 
@@ -625,7 +630,7 @@ class TreeFixer(
         // without a stamp is the firmware's own: it is never touched, and never removed either.
         runCatching {
             if (!isSamsungFirmware()) return
-            for (dir in listOf("vendor/etc", "system/etc", "odm/etc")) {
+            for (dir in listOf("vendor/etc", "vendor/etc/audio", "system/etc", "odm/etc", "odm/etc/audio", "product/etc", "system_ext/etc")) {
                 val sec = File(root, "$dir/audio_policy_configuration_sec.xml")
                 val plain = File(root, "$dir/audio_policy_configuration.xml")
                 val stamp = File(root, "$dir/audio_policy_configuration_sec.xml.aemu")
@@ -1872,13 +1877,18 @@ class TreeFixer(
             // installs its software host as. Both would start and race to register IKeymasterDevice/default;
             // the Samsung one then retries its TrustZone session for ever. The suffixed program goes aside,
             // the engine's software host is the one that registers.
+            // The same for the whole S10-S22 span, both chip vendors: Snapdragon builds name theirs
+            // keymaster@4.0-service.qti / gatekeeper@1.0-service.qti (QSEE), the AIDL generations
+            // gatekeeper-service.samsung / -qti, and none of them can reach a secure world here.
+            // SamsungCompat.isTeeSecurityService is the one spelling list; the plain passthrough
+            // hosts stay, they make the software implementation once the board module is aside.
             if (isSamsungFirmware()) for (dir in listOf("vendor/bin/hw", "system/vendor/bin/hw", "odm/bin/hw")) {
                 File(root, dir).listFiles()?.forEach { f ->
-                    if ((!f.isFile && !isLink(f)) || !Regex("^android\\.hardware\\.keymaster@[0-9.]+-service\\..+").matches(f.name)) return@forEach
+                    if ((!f.isFile && !isLink(f)) || !SamsungCompat.isTeeSecurityService(f.name)) return@forEach
                     val dst = File(root, "system/.aemu-parked/${f.relativeTo(root).path.replace('/', '#')}")
                     dst.parentFile?.mkdirs()
                     if (dst.exists() || isLink(dst)) dst.delete()
-                    if (f.renameTo(dst)) { parked++; log("${f.name}: Samsung's TEE keymaster host is set aside (the engine's software keymaster registers instead)") }
+                    if (f.renameTo(dst)) { parked++; log("${f.name}: TEE security host is set aside (the engine's software keymaster/gatekeeper answers instead)") }
                 }
             }
             log("keymaster: hw modules seen: ${seen.ifEmpty { listOf("none") }.joinToString(", ")}")
@@ -3849,8 +3859,8 @@ class TreeFixer(
      */
     private fun dropKeymasterVersionsWithNoHost() {
         if (!kernel.treble || !isSamsungFirmware()) return
-        // the host installNative64() sets aside: a suffixed name, exactly the pattern it matches
-        val asideHost = Regex("^android\\.hardware\\.keymaster@([0-9.]+)-service\\..+$")
+        // the host installNative64() sets aside: a TEE spelling (SamsungCompat), versioned HIDL name
+        val asideHost = Regex("^android\\.hardware\\.keymaster@([0-9.]+)(?:[_-]tee-service(?:\\..*)?|-service[.-](?:samsung|qti|tee|amlogic)(?:\\..*)?)$")
         // what a host still in the tree serves (a plain or suffixed name: android.hardware.keymaster@3.0-service,
         // ...@4.0-service.samsung, ...@4.0-service-qti: any keymaster program left counts its version as served)
         val host = Regex("^android\\.hardware\\.keymaster@([0-9.]+).*-service.*$")
@@ -3860,9 +3870,14 @@ class TreeFixer(
         // (a host set aside by an earlier start is still evidence: its declaration goes again if a manifest comes back)
         val parkedNames = File(root, "system/.aemu-parked").list().orEmpty().map { it.substringAfterLast('#') }
         val gone = parkedNames.mapNotNull { asideHost.find(it)?.groupValues?.get(1) }.toSet() - served
-        if (gone.isEmpty()) return
+        // Gatekeeper the same way (S10-S22, both chips): its TEE host went aside above, and when no
+        // plain passthrough host is left the declaration would keep gatekeeperd waiting for ever.
+        val gatekeeperGone = parkedNames.any { SamsungCompat.isTeeSecurityService(it) && "gatekeeper" in it } &&
+            binDirs.none { d -> File(root, d).list().orEmpty().any { it.startsWith("android.hardware.gatekeeper") && !SamsungCompat.isTeeSecurityService(it) } }
+        if (gone.isEmpty() && !gatekeeperGone) return
         val hal = Regex("[ \\t]*<hal\\b[^>]*>.*?</hal>[ \\t]*\\r?\\n?", RegexOption.DOT_MATCHES_ALL)
         val name = Regex("<name>\\s*android\\.hardware\\.keymaster\\s*</name>")
+        val gatekeeperName = Regex("<name>\\s*android\\.hardware\\.gatekeeper\\s*</name>")
         // (VINTF lets one <hal> block list several versions: 3.0 and 4.0 together is a layout Samsung uses)
         val versionElement = Regex("[ \\t]*<version>\\s*([0-9.]+)\\s*</version>[ \\t]*\\r?\\n?")
         val fragDirs = listOf("vendor/etc/vintf/manifest", "system/vendor/etc/vintf/manifest", "odm/etc/vintf/manifest")
@@ -3877,6 +3892,7 @@ class TreeFixer(
                 val dropped = ArrayList<String>()
                 val out = hal.replace(f.readText()) { m ->
                     val block = m.value
+                    if (gatekeeperGone && gatekeeperName.containsMatchIn(block)) { dropped += "gatekeeper"; return@replace "" }
                     if (!name.containsMatchIn(block)) return@replace block
                     // the versions go one by one: a block that lists 3.0 and 4.0 keeps 3.0, which the engine's host serves
                     val versions = versionElement.findAll(block).map { it.groupValues[1] }.toList()
@@ -4384,7 +4400,10 @@ class TreeFixer(
         // Modified for AEmulator Plus (2026-10-31): the plain "android.hardware.security.keymint-service" (Android 17 desktop images)
         // is parked too. Its declaration is dropped below, so it started anyway, got a failed addService (status -3) from
         // servicemanager and aborted ("Check failed: status == STATUS_OK", signal 6) on every boot.
-        val teeService = TEE_KEYMINT_SERVICE
+        // Samsung's AIDL generations also ship weaver/authsecret/oemlock hosts over the same secure
+        // world; declared with no service behind them they are waited on like KeyMint was.
+        val teeService = Regex(TEE_KEYMINT_SERVICE.pattern +
+            "|^android\\.hardware\\.(weaver|authsecret|oemlock)(@[0-9.]+)?-service([.-].*)?$")
         var parkedBins = 0
         val seenBins = HashSet<String>()
         for (dir in listOf("vendor/bin/hw", "system/vendor/bin/hw", "odm/bin/hw")) {
@@ -4400,7 +4419,8 @@ class TreeFixer(
         // the declaration in the manifests is what keystore2 reads, so it goes whether the program was set aside now or earlier
         val hal = Regex("[ \\t]*<hal\\b[^>]*>.*?</hal>[ \\t]*\\r?\\n?", RegexOption.DOT_MATCHES_ALL)
         val name = Regex("<name>\\s*([^<\\s]+)\\s*</name>")
-        val dropNames = setOf("android.hardware.security.keymint", "android.hardware.security.sharedsecret", "android.hardware.security.secureclock")
+        val dropNames = setOf("android.hardware.security.keymint", "android.hardware.security.sharedsecret", "android.hardware.security.secureclock",
+            "android.hardware.weaver", "android.hardware.authsecret", "android.hardware.oemlock")
         val stillThere = listOf("vendor/bin/hw", "system/vendor/bin/hw", "odm/bin/hw").any { d ->
             File(root, d).list().orEmpty().any { teeService.matches(it) } }
         if (stillThere) return   // (a KeyMint program that could not be moved: leave the manifests as they are)
