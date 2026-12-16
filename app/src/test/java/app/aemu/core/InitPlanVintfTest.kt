@@ -65,6 +65,9 @@ class InitPlanVintfTest {
             service(r, "vendor.memtrack-hal-1-0", "/vendor/bin/hw/android.hardware.memtrack@1.0-service"),
             // started on purpose although undeclared (a client waits for it without a timeout)
             service(r, "vendor.thermal-hal", "/vendor/bin/hw/android.hardware.thermal-service.qcom", disabled = true),
+            // framework HAL: declared by the framework manifest, not the device one (Galaxy S22 / API 36:
+            // PowerManagerService.nativeAcquireSuspendBlocker waits for it without a timeout)
+            service(r, "system_suspend", "/system/bin/hw/android.system.suspend-service").also { it.cls = "core" },
             // not named after a package, and not a HAL service at all: left alone
             service(r, "sec-foo", "/vendor/bin/hw/sec-foo-service"),
             service(r, "vendor.daemon", "/vendor/bin/some-daemon"),
@@ -73,10 +76,19 @@ class InitPlanVintfTest {
         assertEquals(
             setOf(
                 "vendor.drm-hal-1-0", "vendor.audio-hal", "vendor.light-hal", "vendor.health-hal",
-                "vendor.thermal-hal", "sec-foo", "vendor.daemon",
+                "vendor.thermal-hal", "system_suspend", "sec-foo", "vendor.daemon",
             ),
             plan.map { it.name }.toSet(),
         )
+    }
+
+    @Test fun suspendServiceIsStartedEvenWhenDisabled() {
+        val r = tree()
+        // the HIDL-era spelling, disabled in its rc: libpower still waits for it without a timeout
+        val sv = service(r, "system_suspend", "/system/bin/hw/android.system.suspend@1.0-service", disabled = true)
+        assertTrue(InitPlan.halServiceDeclared(sv, InitPlan.declaredHals(r)))
+        val plan = InitPlan.plan(InitPlan.Rc(mapOf(sv.name to sv), emptyMap(), emptyList()), 36, r)
+        assertEquals(setOf("system_suspend"), plan.map { it.name }.toSet())
     }
 
     @Test fun noManifestLeavesEveryServiceAlone() {
