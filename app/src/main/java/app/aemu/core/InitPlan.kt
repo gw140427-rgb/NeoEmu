@@ -328,7 +328,25 @@ object InitPlan {
             (sv.name.startsWith("vendor.wifi_hal", true) || bin.substringAfterLast('/').startsWith("android.hardware.wifi@", true))
     }
 
-    private fun isStartedDisabledHal(sv: RcService) = isThermalHal(sv) || isVibratorHal(sv) || isWifiHal(sv)
+    /**
+     * Added for NeoEmu (2026-12-16). The system suspend service (/system/bin/hw/android.system.suspend-service,
+     * service system_suspend, class core) is a framework HAL: its declaration is the framework fragment
+     * system/etc/vintf/manifest/android.system.suspend-service.xml, never the device manifest [declaredHals]
+     * reads, so [halServiceDeclared] judged it undeclared and the plan never started it (Galaxy S22 SM-S901B,
+     * One UI 8.0 / API 36). Android 10+ libpower's acquire_wake_lock() is a binder call to this service and
+     * waits for it without a timeout, so PowerManagerService's first nativeAcquireSuspendBlocker() blocked
+     * system_server's main thread until the Watchdog killed it (zygote exit 137). It is started at boot like
+     * the other HALs of /bin/hw, disabled in its rc or not; it only opens /sys/power/wakeup_count and
+     * suspend_stats, which makeSysNodes already serves.
+     */
+    private fun isSuspendHal(sv: RcService): Boolean {
+        val bin = sv.argv.first()
+        return bin.substringBeforeLast('/').endsWith("/bin/hw") &&
+            (sv.name == "system_suspend" || bin.substringAfterLast('/').startsWith("android.system.suspend"))
+    }
+
+    private fun isStartedDisabledHal(sv: RcService) =
+        isThermalHal(sv) || isVibratorHal(sv) || isWifiHal(sv) || isSuspendHal(sv)
 
     /** One HAL package of a device manifest: the HIDL versions declared for it, and whether an AIDL entry declares it. */
     internal data class HalDecl(val versions: List<Pair<Int, Int>> = emptyList(), val aidl: Boolean = false)
@@ -375,14 +393,18 @@ object InitPlan {
      * Whether a /bin/hw service may register under the manifest [declared] describes. Only a program
      * named after its package is judged ("android.hardware.drm@1.4-service.clearkey",
      * "vendor.samsung.hardware.light-service", "android.hardware.audio.service"); anything else, and
-     * everything outside /bin/hw, is left alone. The thermal/vibrator/wifi HALs above are exempt:
+     * everything outside /bin/hw, is left alone. The thermal/vibrator/wifi/suspend HALs above are exempt:
      * they are started on purpose for a client that waits without a timeout, on releases whose
      * service manager takes their registration with the declaration parked or restored elsewhere.
+     * A framework HAL in /system/bin/hw is left alone too: it is declared by the framework manifest
+     * (system/etc/vintf), which [declaredHals] does not read, so judging it against the device manifest
+     * only ever finds it "undeclared" (android.system.suspend-service, Galaxy S22 / API 36).
      */
     internal fun halServiceDeclared(sv: RcService, declared: Map<String, HalDecl>?): Boolean {
         if (declared == null || isStartedDisabledHal(sv)) return true
         val bin = sv.argv.firstOrNull() ?: return true
         if (!bin.substringBeforeLast('/').endsWith("/bin/hw")) return true
+        if (bin.startsWith("/system/bin/hw/") || bin.startsWith("/system/system/bin/hw/")) return true
         val base = bin.substringAfterLast('/')
         val hidl = Regex("^(.+?)@(\\d+)\\.(\\d+)-service.*$").matchEntire(base)
         val pkg: String
