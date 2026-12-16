@@ -53,6 +53,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -135,6 +136,14 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
     var builtinBrowser by remember { mutableStateOf(AppPrefs.builtinBrowser(ctx)) }
     var newHome by remember { mutableStateOf(AppPrefs.newHome(ctx)) }
     var fastImport by remember { mutableStateOf(AppPrefs.fastImport(ctx)) }
+    var readModeImport by remember { mutableStateOf(AppPrefs.readModeImport(ctx)) }
+    var importCacheBytes by remember { mutableStateOf(-1L) }
+    var lastLogDialog by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        importCacheBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            java.io.File(ctx.cacheDir, "import").walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }
+    }
     var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
 
@@ -229,6 +238,34 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
                         fastImport = it
                         AppPrefs.setFastImport(ctx, it)
                     }
+                    // NeoEmu read mode (2026-12-16): single GSI img/img.xz kept as an image, build.prop read in
+                    // place, existing import as the fallback (LibraryModel / ReadModeImport).
+                    Toggle(stringResource(R.string.import_readmode_title), stringResource(R.string.import_readmode_desc), readModeImport) {
+                        readModeImport = it
+                        AppPrefs.setReadModeImport(ctx, it)
+                    }
+                    Row_(
+                        Icons.Rounded.List,
+                        stringResource(R.string.as_import_last_log),
+                        stringResource(R.string.as_import_last_log_sub)
+                    ) { lastLogDialog = true }
+                    Row_(
+                        Icons.Rounded.History,
+                        stringResource(R.string.as_import_cache),
+                        stringResource(
+                            R.string.as_import_cache_sub,
+                            if (importCacheBytes < 0) "…" else android.text.format.Formatter.formatShortFileSize(ctx, importCacheBytes)
+                        )
+                    ) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            // only the importer's own temp folder; added firmware lives elsewhere
+                            java.io.File(ctx.cacheDir, "import").listFiles()?.forEach { it.deleteRecursively() }
+                            importCacheBytes = 0L
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                android.widget.Toast.makeText(ctx, R.string.as_import_cache_cleared, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
                 }
             }
 
@@ -270,6 +307,77 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
                     }
                     Toggle(stringResource(R.string.as_cutout_barrier), stringResource(R.string.as_cutout_barrier_sub), hostUi.cutoutBarrier) {
                         hostUi = hostUi.copy(cutoutBarrier = it); AppPrefs.setHostUiOptions(ctx, hostUi)
+                    }
+                    // NeoEmu broken-screen mode (2026-12-16): display-only overlay over the guest picture —
+                    // green/pink lines, cracks, ink, flicker, fake error popups, ghost touches, glitch bursts.
+                    // Guest execution and real input are untouched; applies when a VM window is (re)opened.
+                    Toggle(stringResource(R.string.as_broken_screen), stringResource(R.string.as_broken_screen_sub), hostUi.brokenScreen) {
+                        hostUi = hostUi.copy(brokenScreen = it); AppPrefs.setHostUiOptions(ctx, hostUi)
+                    }
+                    if (hostUi.brokenScreen) {
+                        val presets = listOf(
+                            BrokenScreenPreset.NOTE20_ULTRA to R.string.as_broken_preset_note20_ultra,
+                            BrokenScreenPreset.S20 to R.string.as_broken_preset_s20,
+                            BrokenScreenPreset.S21 to R.string.as_broken_preset_s21,
+                            BrokenScreenPreset.WRECKED to R.string.as_broken_preset_wrecked,
+                            BrokenScreenPreset.BRICK to R.string.as_broken_preset_brick,
+                        )
+                        for ((preset, label) in presets) {
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
+                                    hostUi = hostUi.copy(brokenScreenPreset = preset.id); AppPrefs.setHostUiOptions(ctx, hostUi)
+                                }.padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = BrokenScreenPreset.of(hostUi.brokenScreenPreset) == preset,
+                                    onClick = null,
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                )
+                                Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                        Text(
+                            stringResource(R.string.as_broken_level, hostUi.brokenScreenLevel),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+                        )
+                        Slider(
+                            value = hostUi.brokenScreenLevel.toFloat(),
+                            onValueChange = {
+                                hostUi = hostUi.copy(brokenScreenLevel = it.toInt().coerceIn(0, 100))
+                                AppPrefs.setHostUiOptions(ctx, hostUi)
+                            },
+                            valueRange = 0f..100f,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        // Extra dying-phone effects, each on/off. All display-only theatre over the
+                        // guest picture; the host phone and guest execution/input are untouched.
+                        Text(
+                            stringResource(R.string.as_broken_effects),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+                        )
+                        val fxLabels = listOf(
+                            BrokenEffect.THERMAL to R.string.as_broken_fx_thermal,
+                            BrokenEffect.BATTERY_DRAIN to R.string.as_broken_fx_battery_drain,
+                            BrokenEffect.NO_CHARGE to R.string.as_broken_fx_no_charge,
+                            BrokenEffect.CAMERA_BLUR to R.string.as_broken_fx_camera_blur,
+                            BrokenEffect.SPEAKER_CRACKLE to R.string.as_broken_fx_speaker_crackle,
+                            BrokenEffect.BOOT_LOOP to R.string.as_broken_fx_boot_loop,
+                            BrokenEffect.DOWNLOAD_MODE to R.string.as_broken_fx_download_mode,
+                            BrokenEffect.RECOVERY_MODE to R.string.as_broken_fx_recovery_mode,
+                            BrokenEffect.SPEN_FINGERPRINT to R.string.as_broken_fx_spen_fingerprint,
+                            BrokenEffect.BURN_IN to R.string.as_broken_fx_burn_in,
+                        )
+                        val fxOn = BrokenEffect.parse(hostUi.brokenEffects)
+                        for ((effect, label) in fxLabels) {
+                            Toggle(stringResource(label), "", effect in fxOn) { on ->
+                                val next = if (on) fxOn + effect else fxOn - effect
+                                hostUi = hostUi.copy(brokenEffects = BrokenEffect.encode(next))
+                                AppPrefs.setHostUiOptions(ctx, hostUi)
+                            }
+                        }
                     }
                     // the navigation bar style is now part of the VM screen theme (Original, Sunset, 2.x-5.x eras, own themes)
                     VmThemeRow()
@@ -344,6 +452,30 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
         }
     }
 
+    if (lastLogDialog) {
+        val lastLog = remember {
+            runCatching { java.io.File(ctx.filesDir, LibraryModel.LAST_IMPORT_LOG).readText() }
+                .getOrNull()?.takeIf { it.isNotBlank() }
+        }
+        AlertDialog(onDismissRequest = { lastLogDialog = false },
+            title = { Text(stringResource(R.string.as_import_last_log)) },
+            text = {
+                SelectionContainer {
+                    Text(lastLog ?: stringResource(R.string.import_log_empty),
+                        style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()))
+                }
+            },
+            confirmButton = {
+                if (lastLog != null) TextButton(onClick = {
+                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("NeoEmu import log", lastLog))
+                    android.widget.Toast.makeText(ctx, R.string.import_log_copied, android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(R.string.import_log_copy)) }
+            },
+            dismissButton = { TextButton(onClick = { lastLogDialog = false }) { Text(stringResource(R.string.cancel)) } })
+    }
+
     if (legalDialog) {
         val notices = remember {
             listOf("NOTICE.md", "license-audit.md", "LICENSE").joinToString("\n\n") { file ->
@@ -412,8 +544,12 @@ private fun AboutCard() {
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 SunsetTitle(style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text(stringResource(R.string.as_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(
+                    stringResource(R.string.as_version, BuildConfig.VERSION_NAME) + " · " +
+                        stringResource(R.string.as_build, BuildConfig.VERSION_CODE),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(stringResource(R.string.as_about), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }

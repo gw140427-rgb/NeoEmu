@@ -259,6 +259,8 @@ open class VmActivity : ComponentActivity() {
     /** the skin picture as the frame view shows it: the round screen draws its bezel from it */
     private var skinBitmap: android.graphics.Bitmap? = null
     private lateinit var guest: GuestScreen
+    /** NeoEmu broken-screen mode: display-only overlay over the guest picture, never takes touches. */
+    private var brokenOverlay: BrokenScreenOverlayView? = null
     // VNC server of the running guest (menu: Start/Stop VNC server)
     private var vnc: app.aemu.core.VncServer? = null
     private var vncOn by mutableStateOf(false)
@@ -517,6 +519,12 @@ open class VmActivity : ComponentActivity() {
         }
         box.addView(textureView, FrameLayout.LayoutParams(-1, -1))
         box.addView(guest, FrameLayout.LayoutParams(-1, -1))
+        // Broken-screen mode sits inside the guest box, so it follows the guest picture (skin rotation included)
+        // and covers exactly the guest screen. It is display-only: touches fall through to [guest] below it.
+        brokenOverlay = BrokenScreenOverlayView(this).also { overlay ->
+            overlay.setMode(hostUi.brokenScreen, BrokenScreenPreset.of(hostUi.brokenScreenPreset), hostUi.brokenScreenLevel, BrokenEffect.parse(hostUi.brokenEffects))
+            box.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        }
         // the theme's frame picture, behind the guest screen
         frameView = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
         root.addView(frameView, FrameLayout.LayoutParams(-1, -1))
@@ -728,6 +736,8 @@ open class VmActivity : ComponentActivity() {
         super.onResume()
         windowTurns = windowManager.defaultDisplay.rotation
         hostUi = app.aemu.AppPrefs.hostUiOptions(this)
+        // broken-screen mode may have been toggled in the app settings while this machine was away
+        brokenOverlay?.setMode(hostUi.brokenScreen, BrokenScreenPreset.of(hostUi.brokenScreenPreset), hostUi.brokenScreenLevel, BrokenEffect.parse(hostUi.brokenEffects))
         tabBarHidden = app.aemu.AppPrefs.tabBarHidden(this) // another machine's window may have changed it
         applyTabBar()
         applyVmTheme()
@@ -2237,9 +2247,20 @@ open class VmActivity : ComponentActivity() {
                     DropdownMenuItem(text = { Text(stringResource(R.string.vol_down)) }, leadingIcon = { Icon(Icons.Rounded.VolumeDown, null) },
                         onClick = { vm.input.press(InputService.KEY_VOLUMEDOWN) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.power)) }, leadingIcon = { Icon(Icons.Rounded.PowerSettingsNew, null) },
-                        onClick = { menu = false; vm.input.press(InputService.KEY_POWER) })
+                        onClick = { menu = false; if (brokenOverlay?.reviveWithPower() != true) vm.input.press(InputService.KEY_POWER) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.m_power_menu)) }, leadingIcon = { Icon(Icons.Rounded.PowerSettingsNew, null) },
-                        onClick = { menu = false; vm.input.press(InputService.KEY_POWER, 1500) })
+                        onClick = { menu = false
+                            // Long power against a brick: revive the picture and really reboot the guest
+                            // through the normal path. The host phone is never touched.
+                            if (brokenOverlay?.isBricked == true) { brokenOverlay?.reviveWithPower(); rebootVm(vm.recoveryMode) }
+                            else vm.input.press(InputService.KEY_POWER, 1500)
+                        })
+                    if (hostUi.brokenScreen) DropdownMenuItem(
+                        text = { Text(stringResource(if (brokenOverlay?.isBricked == true) R.string.m_brick_revive else R.string.m_brick_it)) },
+                        leadingIcon = { Icon(Icons.Rounded.PhoneAndroid, null) },
+                        onClick = { menu = false
+                            if (brokenOverlay?.isBricked == true) brokenOverlay?.reviveWithPower() else brokenOverlay?.brickNow()
+                        })
                     if (!vm.settings.motionSensors) DropdownMenuItem(text = { Text(stringResource(R.string.m_rotate_screen)) }, leadingIcon = { Icon(Icons.Rounded.ScreenRotation, null) },
                         enabled = running && vm.img.api in 9..25 && !vm.img.sensorsOff && !vm.recoveryMode && !vm.nativeUi,
                         onClick = { menu = false; rotateScreen() })

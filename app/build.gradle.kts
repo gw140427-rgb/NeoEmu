@@ -58,7 +58,7 @@ android {
         // 28: гостевые бинарники запускаются из каталога данных приложения (W^X для targetSdk>=29)
         //noinspection ExpiredTargetSdkVersion
         targetSdk = 28
-        versionCode = 326 // NeoEmu 1.0.5-neo: S9 VINTF manifest conflict fix, direct .tar.md5/.img read, Ext4Reader speed
+        versionCode = 326 // NeoEmu 1.0.5-neo: Samsung S10-S22+Note20, S9 VINTF fix, import/read/broken-screen modes
         versionName = "1.0.5-neo" // NeoEmu release; the AEmulator Plus numbering was 0.0.0.3.20
         ndk { abiFilters += listOf("arm64-v8a") }
     }

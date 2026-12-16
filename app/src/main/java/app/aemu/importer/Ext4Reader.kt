@@ -29,7 +29,7 @@ interface RandomSource {
 class ChannelSource(
     private val ch: SeekableByteChannel,
     private val base: Long = 0,
-    override val size: Long = ch.size() - base,
+    override val size: Long = maxOf(0L, ch.size() - base),
     @Suppress("unused") private val owner: Any? = null,
 ) : RandomSource {
 
@@ -130,7 +130,8 @@ class Ext4Reader(private val src: RandomSource, private val checkCancelled: () -
         return bb
     }
 
-    private val inodeTableCache = HashMap<Int, Long>()
+    // concurrent: parallel extraction threads share one reader
+    private val inodeTableCache = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
     private fun inodeTable(group: Int): Long = inodeTableCache.getOrPut(group) {
         val gdtBlock = firstDataBlock + 1
@@ -158,7 +159,9 @@ class Ext4Reader(private val src: RandomSource, private val checkCancelled: () -
         val sizeHi = b.getInt(0x6C).toLong() and 0xffffffffL
         val uidHi = b.getShort(0x78).toInt() and 0xffff
         val gidHi = b.getShort(0x7A).toInt() and 0xffff
-        return Node(ino, mode, uidLo or (uidHi shl 16), gidLo or (gidHi shl 16), sizeLo or (sizeHi shl 32), flags, block, mtime)
+        // i_size_high is i_dir_acl on directories: only regular files get the high half
+        val size = if (mode and 0xF000 == 0x8000) sizeLo or (sizeHi shl 32) else sizeLo
+        return Node(ino, mode, uidLo or (uidHi shl 16), gidLo or (gidHi shl 16), size, flags, block, mtime)
     }
 
     /** Список физических отрезков файла: (логический блок, физический блок, длина). */
@@ -246,7 +249,8 @@ class Ext4Reader(private val src: RandomSource, private val checkCancelled: () -
             out.write(n.block, 0, minOf(n.size, 60).toInt())
             return
         }
-        val ex = extents(n).sortedBy { it[0] }
+        val rawEx = extents(n)
+        val ex = if (rawEx.zipWithNext().all { (a, b) -> a[0] <= b[0] }) rawEx else rawEx.sortedBy { it[0] }
         var pos = 0L
         val chunk = buffers.chunk
         val bb = buffers.buffer

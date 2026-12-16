@@ -36,9 +36,18 @@ data class ImportState(
     val choice: PartitionPrompt? = null,
     /** Added for NeoEmu 2026-12-15: the type of import this run does ("빠른 임포트" / fast: see [Importer]'s `fast`). */
     val fast: Boolean = false,
+    /** NeoEmu (2026-12-16): what was picked, before the import starts: "AP_....tar.md5 · 3.9 GB · tar.md5". */
+    val details: String = "",
+    /** NeoEmu read mode (2026-12-16): this run keeps a single GSI image as a file (see ReadModeImport). */
+    val readMode: Boolean = false,
 )
 
 class LibraryModel(app: Application) : AndroidViewModel(app) {
+    companion object {
+        /** The most recent import's log, in filesDir; the settings screen reads it. */
+        const val LAST_IMPORT_LOG = "import-last.log"
+    }
+
     private val _images = MutableStateFlow<List<GuestImage>>(emptyList())
     val images: StateFlow<List<GuestImage>> = _images
     private val _import = MutableStateFlow(ImportState())
@@ -70,7 +79,8 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
         if (uris.isEmpty() || _import.value.active) return
         val ctx = getApplication<Application>()
         val names = uris.map { displayName(it) }
-        _import.value = ImportState(active = true, file = names.joinToString(", "), step = lctx.getString(R.string.import_start))
+        val details = uris.zip(names).joinToString(", ") { (u, n) -> fileDetails(u, n) }
+        _import.value = ImportState(active = true, file = names.joinToString(", "), step = lctx.getString(R.string.import_start), details = details)
         viewModelScope.launch(Dispatchers.IO) {
             val log = ArrayList<String>()
             // the "빠른 임포트" switch in the app settings decides (AppSettingsActivity); the flag is copied into the state so
@@ -80,12 +90,84 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
             val imp = Importer(ctx,
                 onProgress = { step, p -> _import.value = _import.value.copy(step = step, progress = if (p >= 0) p else _import.value.progress.takeIf { it >= 0 } ?: -1f) },
                 fast = fast,
-                log = { s -> log.add(s); _import.value = _import.value.copy(log = log.takeLast(50)) })
+                log = { s ->
+                    log.add(s)
+                    if (log.size > 600) log.subList(0, log.size - 500).clear()
+                    _import.value = _import.value.copy(log = log.takeLast(50))
+                })
             imp.chooser = PartitionChooser { prompt -> ask(prompt) }
             importer = imp
+            // NeoEmu read mode (2026-12-16): a single GSI .img/.img.xz is stored as one file and verified by
+            // reading its build.prop in place; any failure falls back to importing the original file as before.
+            // Cancellation is not a failure and does not fall back.
+            val readModeWanted = app.aemu.AppPrefs.readModeImport(ctx) && uris.size == 1 &&
+                app.aemu.importer.ReadModeImport.isEligible(names[0])
+            var readModeFellBack = false
+            var storedImage: java.io.File? = null
+            var storedProps: Map<String, String> = emptyMap()
             try {
+                if (readModeWanted) {
+                    _import.value = _import.value.copy(readMode = true)
+                    val dest = java.io.File(ctx.cacheDir, "readmode-${System.nanoTime()}/system.img")
+                    try {
+                        val input = if (uris[0].scheme == "file") uris[0].path?.let { java.io.FileInputStream(it) }
+                            else ctx.contentResolver.openInputStream(uris[0])
+                        if (input == null) throw java.io.IOException("read mode: file failed to open")
+                        var lastMb = -1L
+                        input.use { s ->
+                            app.aemu.importer.ReadModeImport.store(
+                                s, app.aemu.importer.ReadModeImport.isXz(names[0]), dest,
+                                cancelled = { imp.cancelled },
+                            ) { bytes ->
+                                val mb = bytes shr 20
+                                if (mb != lastMb) {
+                                    lastMb = mb
+                                    _import.value = _import.value.copy(
+                                        step = lctx.getString(R.string.import_readmode_storing, mb.toString()), progress = -1f)
+                                }
+                            }
+                        }
+                        val props = app.aemu.importer.ReadModeImport.verify(dest)
+                            ?: throw java.io.IOException("read mode: no readable build.prop in image")
+                        storedImage = dest
+                        storedProps = props
+                        // middle way: extract only the boot-essential set; the rest stays in the kept
+                        // image (on-demand materialisation, full-extraction fallback if it won't boot)
+                        imp.sparseSystem = true
+                        log.add("read mode: stored ${names[0]} as system.img (${dest.length() shr 20} MB), " +
+                            app.aemu.importer.ReadModeImport.describe(props))
+                        _import.value = _import.value.copy(log = log.takeLast(50))
+                    } catch (t: Throwable) {
+                        if (imp.cancelled || t.message == "cancelled") {
+                            dest.parentFile?.deleteRecursively()
+                            throw t
+                        }
+                        readModeFellBack = true
+                        dest.parentFile?.deleteRecursively()
+                        storedImage = null
+                        log.add("read mode: failed (${t.message ?: t.javaClass.simpleName}), falling back to existing import")
+                        _import.value = _import.value.copy(
+                            step = lctx.getString(R.string.import_readmode_fallback), log = log.takeLast(50))
+                    }
+                }
                 // умолчания из настроек приложения поверх того, что подобрал анализатор (экран, частоты)
-                val raw = imp.importAll(uris.zip(names) { u, n -> Importer.Source(u, n) })
+                val sources = storedImage?.let { listOf(Importer.Source(Uri.fromFile(it), "system.img")) }
+                    ?: uris.zip(names) { u, n -> Importer.Source(u, n) }
+                val raw = imp.importAll(sources)
+                // keep the verified image with the machine: stage 3 (boot preparation) reads it from here
+                storedImage?.let { stored ->
+                    runCatching {
+                        val dir = java.io.File(VmPaths(ctx, raw.id).dir, "readmode").apply { mkdirs() }
+                        val target = java.io.File(dir, "system.img")
+                        if (!stored.renameTo(target)) { stored.copyTo(target, overwrite = true); stored.delete() }
+                        java.io.File(dir, "meta.properties").writeText(
+                            storedProps.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}=${it.value}" } + "\n")
+                        app.aemu.importer.ReadModeSparse.markImported(VmPaths(ctx, raw.id).dir)
+                        log.add("read mode: image kept at readmode/system.img, sparse tree (essential set only)")
+                    }.onFailure { log.add("read mode: keeping the image failed (${it.message}), machine is unaffected") }
+                    stored.parentFile?.deleteRecursively()
+                    storedImage = null
+                }
                 val d = app.aemu.AppPrefs.defaults(ctx)
                 // A VM archive already contains the user's complete settings.
                 val img = if (names.any { it.endsWith(".aessvm", true) }) raw else raw.copy(settings = raw.settings.copy(gpu = d.gpu, jit = d.jit && !(raw.arch.foreign.let { it && raw.arch != app.aemu.core.GuestArch.ARM }), netProxy = d.netProxy,
@@ -99,10 +181,35 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
             } catch (t: Throwable) {
                 _import.value = _import.value.copy(active = false, error = failureText(t))
             } finally {
+                storedImage?.parentFile?.deleteRecursively()
+                // the settings screen can show/copy this later, also after the card is dismissed
+                runCatching {
+                    val head = listOf(details, if (fast) "fast import" else "full import") +
+                        if (readModeWanted) listOf(if (readModeFellBack) "read mode: fell back" else "read mode") else emptyList()
+                    java.io.File(ctx.filesDir, LAST_IMPORT_LOG).writeText((head + log).joinToString("\n"))
+                }
                 importer = null
                 refresh()
             }
         }
+    }
+
+    /** Name · size · format of a picked file, for the import card (size -1/unknown is simply left out). */
+    private fun fileDetails(uri: Uri, name: String): String {
+        val ctx = getApplication<Application>()
+        val size = if (uri.scheme == "file") uri.path?.let { java.io.File(it).length() } ?: -1L
+        else runCatching {
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
+            } ?: -1L
+        }.getOrDefault(-1L)
+        val format = name.substringAfterLast('.', "").lowercase()
+            .let { if (name.endsWith(".tar.md5", true)) "tar.md5" else it }
+        return listOfNotNull(
+            name,
+            size.takeIf { it > 0 }?.let { android.text.format.Formatter.formatShortFileSize(ctx, it) },
+            format.takeIf { it.isNotEmpty() },
+        ).joinToString(" · ")
     }
 
     private fun displayName(uri: Uri): String {

@@ -29,6 +29,22 @@
     <string name="import_fast_title">Fast import</string>
     <string name="import_fast_desc">Skips the per-file SHA-1 and the partition layout a later block OTA would need. The firmware still boots; a block OTA on this machine is refused instead.</string>
     <string name="import_fast_badge">Fast import</string>
+    <string name="import_readmode_title">Read mode (GSI)</string>
+    <string name="import_readmode_desc">For a single GSI image (.img / .img.xz): keep the image as one file in the machine folder and read its build.prop in place. If that fails, the import falls back to the existing way. Uses extra space for the stored image.</string>
+    <string name="import_readmode_badge">Read mode</string>
+    <string name="import_readmode_storing">Storing image for read mode… %1$s MB</string>
+    <string name="import_readmode_fallback">Read mode failed, importing the existing way</string>
+    <string name="import_log_show">Import log</string>
+    <string name="import_log_copy">Copy log</string>
+    <string name="import_log_copied">Log copied</string>
+    <string name="import_log_empty">No import log yet</string>
+    <string name="as_import_cache">Import temp files</string>
+    <string name="as_import_cache_sub">%1$s in the import cache. Tap to clear it; firmware already added is not touched.</string>
+    <string name="as_import_cache_cleared">Import temp files cleared</string>
+    <string name="as_import_last_log">Last import log</string>
+    <string name="as_import_last_log_sub">View or copy the log of the most recent import</string>
+    <string name="as_build">Build %1$d</string>
+    <string name="vs_firmware_info">%1$s · %2$s · %3$s</string>
     <string name="ok">Got it</string>
     <string name="last_boot">Last boot: %1$d s</string>
     <string name="start">Start</string>
@@ -482,6 +498,66 @@
     <string name="vs_scale_1x_sub" tools:ignore="MissingTranslation">Display the VM at its configured pixel size (1:1 physical pixels) without stretching, shrinking only if the window is smaller. Ignored while a device skin is active.</string>
     <string name="as_cutout_barrier">Cutout barrier for VM screen</string>
     <string name="as_cutout_barrier_sub">Keep the VM screen clear of the notch or camera cutout. Off allows fullscreen behind it. Applies when reopening a VM.</string>
+    <string name="as_broken_screen">Broken screen mode</string>
+    <string name="as_broken_screen_sub">Green/pink lines, cracks, ink, flicker, fake error popups and ghost touches over the guest screen, like a dying old phone. Display only: the guest and your touches are untouched. Applies when reopening a VM.</string>
+    <string name="as_broken_preset_note20_ultra">Galaxy Note20 Ultra (green lines)</string>
+    <string name="as_broken_preset_s20">Galaxy S20</string>
+    <string name="as_broken_preset_s21">Galaxy S21</string>
+    <string name="as_broken_preset_wrecked">Totally wrecked</string>
+    <string name="as_broken_level">How broken: %1$d%% (more = errors more often)</string>
+    <string name="as_broken_preset_brick">Brick (black screen)</string>
+    <string name="as_broken_effects">Extra dying-phone effects</string>
+    <string name="as_broken_fx_thermal">Overheating (brightness drop + warning)</string>
+    <string name="as_broken_fx_battery_drain">Battery drain</string>
+    <string name="as_broken_fx_no_charge">Not charging</string>
+    <string name="as_broken_fx_camera_blur">Camera focus hunting</string>
+    <string name="as_broken_fx_speaker_crackle">Torn speaker (visual only)</string>
+    <string name="as_broken_fx_boot_loop">Boot loop</string>
+    <string name="as_broken_fx_download_mode">Download mode screen</string>
+    <string name="as_broken_fx_recovery_mode">Recovery screen</string>
+    <string name="as_broken_fx_spen_fingerprint">S Pen / fingerprint not working</string>
+    <string name="as_broken_fx_burn_in">Burn-in / afterimage</string>
+    <string name="broken_brick_hint">try the power button (menu)</string>
+    <string name="broken_boot_logo">SAMSUNG</string>
+    <string name="broken_boot_sub">Galaxy Note20 Ultra · powered by despair</string>
+    <string name="broken_download_title">Downloading...</string>
+    <string name="broken_download_sub">Do not turn off target</string>
+    <string name="broken_download_warn">⚠ stuck at 47% since forever</string>
+    <string-array name="broken_recovery_lines">
+        <item>Android Recovery</item>
+        <item>Reboot system now</item>
+        <item>Reboot to bootloader</item>
+        <item>Apply update from ADB</item>
+        <item>Wipe data/factory reset</item>
+        <item>Wipe cache partition</item>
+        <item>Mount /system</item>
+        <item>View recovery logs</item>
+        <item>Power off</item>
+    </string-array>
+    <string name="broken_thermal_title">🌡 Device overheating: %1$d°C</string>
+    <string name="broken_thermal_body">Brightness lowered to protect the panel. It is not helping.</string>
+    <string name="broken_battery_title">🔋 Battery low: %1$d%%</string>
+    <string name="broken_battery_body">It was 87% a minute ago. Nobody knows where it went.</string>
+    <string name="broken_no_charge_title">⚡ Not charging</string>
+    <string name="broken_no_charge_body">Plugged in. Losing charge anyway. Cable blamed, as usual.</string>
+    <string name="broken_camera_body">📷 focusing… focusing… still focusing…</string>
+    <string name="broken_speaker_body">🔊 speaker: bzzzt-krrrk (visual only)</string>
+    <string name="broken_spen_title">✒ S Pen disconnected · fingerprint failed</string>
+    <string name="broken_spen_body">Try again. And again. It worked yesterday.</string>
+    <string name="m_brick_it">Brick it (broken mode)</string>
+    <string name="m_brick_revive">Power: revive brick</string>
+    <string name="broken_fake_ok">OK</string>
+    <string name="broken_fake_wait">Wait</string>
+    <string-array name="broken_fake_errors">
+        <item>System UI isn\'t responding|Do you want to close it?\n(It will come back. It always comes back.)</item>
+        <item>Display driver stopped|The panel has given up.\nGreen line included at no extra cost.</item>
+        <item>Touch input error|Ghost touches detected.\nNobody is touching the screen. Probably.</item>
+        <item>com.android.systemui stopped|Again.\nThis is the third time today.</item>
+        <item>Screen flicker warning|Brightness is doing its own thing now.</item>
+        <item>Panel temperature high|The display is hot.\nThe lines are not going away.</item>
+        <item>Unknown error|Something went wrong.\nNobody knows what. Tap OK to pretend.</item>
+        <item>Software update complete|New green line installed successfully.</item>
+    </string-array>
     <string name="as_navbar_style">Navbar style</string>
     <string name="as_navbar_original">Original</string>
     <string name="as_navbar_sunset">Sunset</string>

@@ -39,6 +39,9 @@ class PropImportsTest {
         assertEquals("1", d["ro.boot.hwversion"])
         assertEquals("starlteks", d["ro.boot.product.hardware.sku"])
         assertTrue("ro.boot.hwc" !in d)
+        // CSC identity seeded under every name Samsung framework code reads
+        for (k in listOf("ro.csc.sales_code", "persist.sys.sales_code", "persist.sys.csc.sales_code",
+            "ro.omc.sales_code", "ro.csc.omc_code", "ro.boot.sales_code")) assertEquals("KOO", d[k])
     }
 
     @Test fun settingsWin() {

@@ -28,6 +28,22 @@
     <string name="import_fast_title">빠른 임포트</string>
     <string name="import_fast_desc">파일마다 SHA-1을 계산하고 나중의 블록 OTA용 파티션 레이아웃을 기록하는 단계를 건너뜁니다. 펌웨어는 그대로 부팅되고, 이 기기에 블록 OTA를 적용하는 것만 거부됩니다.</string>
     <string name="import_fast_badge">빠른 임포트</string>
+    <string name="import_readmode_title">읽기 모드 (GSI)</string>
+    <string name="import_readmode_desc">GSI 이미지 하나(.img / .img.xz)를 고르면 이미지를 파일 하나로 기기 폴더에 보관하고 build.prop을 그 자리에서 읽습니다. 실패하면 기존 임포트 방식으로 돌아갑니다. 보관 이미지만큼 공간을 더 씁니다.</string>
+    <string name="import_readmode_badge">읽기 모드</string>
+    <string name="import_readmode_storing">읽기 모드용 이미지 보관 중… %1$s MB</string>
+    <string name="import_readmode_fallback">읽기 모드 실패, 기존 방식으로 임포트합니다</string>
+    <string name="import_log_show">임포트 로그</string>
+    <string name="import_log_copy">로그 복사</string>
+    <string name="import_log_copied">로그를 복사했어요</string>
+    <string name="import_log_empty">아직 임포트 로그가 없어요</string>
+    <string name="as_import_cache">임포트 임시 파일</string>
+    <string name="as_import_cache_sub">임포트 캐시에 %1$s 있어요. 누르면 지웁니다. 이미 추가한 펌웨어는 건드리지 않아요.</string>
+    <string name="as_import_cache_cleared">임포트 임시 파일을 지웠어요</string>
+    <string name="as_import_last_log">마지막 임포트 로그</string>
+    <string name="as_import_last_log_sub">가장 최근 임포트의 로그 보기·복사</string>
+    <string name="as_build">빌드 %1$d</string>
+    <string name="vs_firmware_info">%1$s · %2$s · %3$s</string>
     <string name="ok">확인</string>
     <string name="last_boot">마지막 부팅: %1$d초</string>
     <string name="start">시작</string>
@@ -283,6 +299,66 @@
     <string name="vs_host_resolution_sub">VM을 완전히 재시작한 후 호스트 디스플레이의 실제 크기와 밀도를 사용합니다. 에뮬레이터 컨트롤은 게스트 위에 겹쳐 표시됩니다. 컷아웃 차단 설정은 앱 설정에 있습니다. 해상도가 높으면 RAM과 렌더링 시간이 더 필요합니다. 기존 2.x 엔진은 고정 해상도를 유지합니다.</string>
     <string name="as_cutout_barrier">VM 화면 컷아웃 차단</string>
     <string name="as_cutout_barrier_sub">VM 화면이 노치나 카메라 컷아웃을 가리지 않도록 합니다. 끄면 그 뒤까지 전체 화면으로 표시됩니다. VM을 다시 열 때 적용됩니다.</string>
+    <string name="as_broken_screen">화면 깨짐 모드</string>
+    <string name="as_broken_screen_sub">게스트 화면 위에 초록·분홍줄, 금, 먹물, 깜빡임, 가짜 오류 팝업, 고스트터치를 겹쳐 옛날 깨진 폰처럼 보여줍니다. 표시 전용이라 게스트와 실제 터치는 건드리지 않습니다. VM을 다시 열 때 적용됩니다.</string>
+    <string name="as_broken_preset_note20_ultra">갤럭시 노트20 울트라 (초록줄)</string>
+    <string name="as_broken_preset_s20">갤럭시 S20</string>
+    <string name="as_broken_preset_s21">갤럭시 S21</string>
+    <string name="as_broken_preset_wrecked">완전 박살</string>
+    <string name="as_broken_level">깨짐 정도: %1$d%% (올릴수록 오류가 자주 뜸)</string>
+    <string name="as_broken_preset_brick">벽돌 (검은 화면)</string>
+    <string name="as_broken_effects">추가 고장 연출</string>
+    <string name="as_broken_fx_thermal">발열 (밝기 감소 + 경고)</string>
+    <string name="as_broken_fx_battery_drain">배터리 광탈</string>
+    <string name="as_broken_fx_no_charge">충전 안 됨</string>
+    <string name="as_broken_fx_camera_blur">카메라 초점 안 맞음</string>
+    <string name="as_broken_fx_speaker_crackle">스피커 찢어짐 (표시만)</string>
+    <string name="as_broken_fx_boot_loop">부팅 루프</string>
+    <string name="as_broken_fx_download_mode">다운로드 모드 화면</string>
+    <string name="as_broken_fx_recovery_mode">리커버리 화면</string>
+    <string name="as_broken_fx_spen_fingerprint">S펜·지문 안 먹음</string>
+    <string name="as_broken_fx_burn_in">잔상·번인</string>
+    <string name="broken_brick_hint">전원 버튼(메뉴)을 눌러보세요</string>
+    <string name="broken_boot_logo">SAMSUNG</string>
+    <string name="broken_boot_sub">Galaxy Note20 Ultra · 절망으로 구동 중</string>
+    <string name="broken_download_title">다운로드 중...</string>
+    <string name="broken_download_sub">타깃을 끄지 마세요</string>
+    <string name="broken_download_warn">⚠ 47%에서 영원히 멈춤</string>
+    <string-array name="broken_recovery_lines">
+        <item>Android Recovery</item>
+        <item>Reboot system now</item>
+        <item>Reboot to bootloader</item>
+        <item>Apply update from ADB</item>
+        <item>Wipe data/factory reset</item>
+        <item>Wipe cache partition</item>
+        <item>Mount /system</item>
+        <item>View recovery logs</item>
+        <item>Power off</item>
+    </string-array>
+    <string name="broken_thermal_title">🌡 기기 과열: %1$d°C</string>
+    <string name="broken_thermal_body">패널 보호를 위해 밝기를 낮췄습니다. 소용은 없습니다.</string>
+    <string name="broken_battery_title">🔋 배터리 부족: %1$d%%</string>
+    <string name="broken_battery_body">방금 전까지 87%였습니다. 어디로 갔는지는 아무도 모릅니다.</string>
+    <string name="broken_no_charge_title">⚡ 충전 안 됨</string>
+    <string name="broken_no_charge_body">꽂혀 있는데도 줄어듭니다. 늘 그렇듯 케이블 탓입니다.</string>
+    <string name="broken_camera_body">📷 초점 맞추는 중… 맞추는 중… 계속 맞추는 중…</string>
+    <string name="broken_speaker_body">🔊 스피커: 지지직-찌익 (표시만)</string>
+    <string name="broken_spen_title">✒ S펜 연결 안 됨 · 지문 인식 실패</string>
+    <string name="broken_spen_body">다시 시도하세요. 또요. 어제는 됐는데요.</string>
+    <string name="m_brick_it">벽돌로 만들기 (깨짐 모드)</string>
+    <string name="m_brick_revive">전원: 벽돌 되살리기</string>
+    <string name="broken_fake_ok">확인</string>
+    <string name="broken_fake_wait">대기</string>
+    <string-array name="broken_fake_errors">
+        <item>시스템 UI가 응답하지 않습니다|종료하시겠습니까?\n(어차피 다시 뜹니다. 항상 다시 떠요.)</item>
+        <item>디스플레이 드라이버 중지됨|패널이 포기했습니다.\n초록줄은 덤입니다.</item>
+        <item>터치 입력 오류|고스트터치가 감지됐습니다.\n아무도 화면을 만지지 않았는데요. 아마도요.</item>
+        <item>com.android.systemui 중지됨|또요.\n오늘만 세 번째입니다.</item>
+        <item>화면 깜빡임 경고|밝기가 이제 제멋대로입니다.</item>
+        <item>패널 온도 높음|화면이 뜨겁습니다.\n줄은 사라지지 않습니다.</item>
+        <item>알 수 없는 오류|뭔가 잘못됐습니다.\n뭔지는 아무도 모릅니다. 확인을 눌러 모른 척하세요.</item>
+        <item>소프트웨어 업데이트 완료|새 초록줄이 성공적으로 설치됐습니다.</item>
+    </string-array>
     <string name="as_navbar_style">탐색 바 스타일</string>
     <string name="as_navbar_original">기본</string>
     <string name="as_navbar_sunset">선셋</string>

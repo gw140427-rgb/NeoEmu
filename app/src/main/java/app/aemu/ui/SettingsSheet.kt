@@ -199,6 +199,17 @@ fun SettingsSheet(img: GuestImage, onDismiss: () -> Unit, onSave: (VmSettings, S
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
                     label = { Text(stringResource(R.string.name)) }, modifier = Modifier.fillMaxWidth())
+                // NeoEmu (2026-12-16): what this firmware is, at the top of its settings (it was only on the card)
+                Text(
+                    stringResource(
+                        R.string.vs_firmware_info, img.displayVersion,
+                        listOf(img.brand, img.model).filter { it.isNotBlank() }.joinToString(" ").ifEmpty { img.skin },
+                        android.text.format.Formatter.formatShortFileSize(ctx, img.sizeBytes)
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
                 Spacer(Modifier.height(16.dp))
                 SectionTitle(stringResource(R.string.vs_screen))
                 Spacer(Modifier.height(8.dp))

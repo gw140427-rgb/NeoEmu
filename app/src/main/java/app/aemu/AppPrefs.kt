@@ -97,14 +97,27 @@ object AppPrefs {
     fun prefs(ctx: Context) = sp(ctx)
 
     /** [holoNavbar] (Super Plus): the Android 4.x Holo bar - curved back arrow, Holo-blue press glow; implies the flat black bar of [sunsetNavbar]. */
+    /**
+     * [brokenScreen] (NeoEmu 2026-12-16): broken-screen mode, a display-only overlay (green/pink lines, cracks,
+     * ink, flicker, fake error popups, ghost touches) drawn over the guest picture. [brokenScreenPreset] is a
+     * BrokenScreenPreset id, [brokenScreenLevel] 0..100 scales how broken it looks and how often the fake
+     * popups/ghost touches/glitches happen. Guest execution and input are never touched.
+     */
     data class HostUiOptions(val cutoutBarrier: Boolean = false, val sunsetNavbar: Boolean = true,
-        val tabletNavbarRotation: Boolean = true, val holoNavbar: Boolean = false)
+        val tabletNavbarRotation: Boolean = true, val holoNavbar: Boolean = false,
+        val brokenScreen: Boolean = false, val brokenScreenPreset: String = "note20_ultra",
+        val brokenScreenLevel: Int = 60,
+        // CSV of BrokenEffect ids (ui/BrokenScreen.kt); default = every extra effect on
+        val brokenEffects: String = "thermal,battery_drain,no_charge,camera_blur,speaker_crackle,boot_loop,download_mode,recovery_mode,spen_fingerprint,burn_in")
     // The VM runs in another process: read an atomic file on resume, not cached SharedPreferences.
     fun hostUiOptions(ctx: Context): HostUiOptions = runCatching {
         val file = android.util.AtomicFile(java.io.File(ctx.filesDir, "host-ui.json"))
         val json = org.json.JSONObject(file.openRead().bufferedReader().use { it.readText() })
         HostUiOptions(json.optBoolean("cutoutBarrier", false), json.optBoolean("sunsetNavbar", true),
-            json.optBoolean("tabletNavbarRotation", true), json.optBoolean("holoNavbar", false))
+            json.optBoolean("tabletNavbarRotation", true), json.optBoolean("holoNavbar", false),
+            json.optBoolean("brokenScreen", false), json.optString("brokenScreenPreset", "note20_ultra"),
+            json.optInt("brokenScreenLevel", 60).coerceIn(0, 100),
+            json.optString("brokenEffects", HostUiOptions().brokenEffects))
     }.getOrDefault(HostUiOptions())
 
     fun setHostUiOptions(ctx: Context, options: HostUiOptions) {
@@ -113,6 +126,9 @@ object AppPrefs {
         try {
             stream.write(org.json.JSONObject().put("cutoutBarrier", options.cutoutBarrier)
                 .put("sunsetNavbar", options.sunsetNavbar).put("tabletNavbarRotation", options.tabletNavbarRotation).put("holoNavbar", options.holoNavbar)
+                .put("brokenScreen", options.brokenScreen).put("brokenScreenPreset", options.brokenScreenPreset)
+                .put("brokenScreenLevel", options.brokenScreenLevel.coerceIn(0, 100))
+                .put("brokenEffects", options.brokenEffects)
                 .toString().toByteArray(Charsets.UTF_8))
             file.finishWrite(stream)
         } catch (error: Throwable) { file.failWrite(stream); throw error }
@@ -194,6 +210,14 @@ object AppPrefs {
      */
     fun fastImport(ctx: Context): Boolean = sp(ctx).getBoolean("fast_import", false)
     fun setFastImport(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("fast_import", v).apply()
+
+    /**
+     * NeoEmu read mode (2026-12-16): when on, a single GSI image (.img / .img.xz) is kept as one file in the
+     * machine's folder and its build.prop is read in place (ReadModeImport); if that verification fails the
+     * import falls back to the existing extraction of the original file. Off by default.
+     */
+    fun readModeImport(ctx: Context): Boolean = sp(ctx).getBoolean("read_mode_import", false)
+    fun setReadModeImport(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("read_mode_import", v).apply()
 
     fun lastUpdateCheck(ctx: Context): Long = sp(ctx).getLong("last_update_check", 0L)
     fun setLastUpdateCheck(ctx: Context, v: Long) = sp(ctx).edit().putLong("last_update_check", v).apply()

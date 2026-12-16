@@ -37,19 +37,40 @@ internal object CscPackage {
      * The package name is the only thing that says so: the volume inside is `csc.rfs` or a zip whose entries say nothing. */
     private val CSC_MIDDLE = Regex("(?i)(^|[-_.])csc([-_.]|$)")
     private val SAFE_NAME = Regex("[A-Za-z0-9._+-]+")
-    private val KNOWN = setOf("customer.xml", "others.xml", "sales_code.dat", "contents.db", "isnew_csc.txt", "feature.xml")
+    private val KNOWN = setOf("customer.xml", "others.xml", "sales_code.dat", "contents.db", "isnew_csc.txt", "feature.xml", "cscfeature.xml")
 
     /** A package or image whose file name says CSC ("GT-I5500-CSC-SERJJ2.tar.md5", "csc.rfs", "CSC_SER.zip"). */
     fun isCscContainer(base: String) = CONTAINER_EXT.matches(base) && (CSC_WORD.containsMatchIn(base) || CSC_MIDDLE.containsMatchIn(base))
 
-    /** "system/csc/customer.xml", "csc/customer.xml" or a bare "customer.xml" -> "system/csc/customer.xml"; anything else null. */
+    /**
+     * "system/csc/customer.xml", "csc/customer.xml" or a bare "customer.xml" -> "system/csc/customer.xml";
+     * the OMC-era spellings keep their partition: "prism/omc/KOO/etc/customer.xml" stays itself, and a bare
+     * "omc/KOO/..." (a CSC tar of the S20+ generations) lands in product/omc, where One UI reads it when the
+     * prism/optics partitions were not imported. Anything else null.
+     */
     fun target(path: String): String? {
         val parts = path.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }
         if (parts.isEmpty() || parts.any { it == ".." || !SAFE_NAME.matches(it) }) return null
-        val i = parts.indexOfFirst { it.equals("csc", true) }
+        val lower = parts.map { it.lowercase() }
+        // OMC tree of Android 10+ Samsung firmware, in whichever partition carries it
+        val omcAt = lower.indexOf("omc")
+        if (omcAt >= 0) {
+            val head = lower.take(omcAt)
+            val partition = when {
+                head.isEmpty() -> "product"
+                head.size == 1 && head[0] in setOf("product", "prism", "optics", "odm", "system") -> head[0]
+                head == listOf("system", "product") -> "system/product"
+                else -> return null
+            }
+            val rest = parts.drop(omcAt + 1)
+            if (rest.isEmpty()) return null
+            val fixed = rest.dropLast(1) + rest.last().let { if (it.lowercase() in KNOWN) it.lowercase() else it }
+            return "$partition/omc/" + fixed.joinToString("/")
+        }
+        val i = lower.indexOfFirst { it == "csc" }
         val rest = when {
-            i == 0 || (i == 1 && parts[0].equals("system", true)) -> parts.drop(i + 1)
-            parts.size == 1 && parts[0].lowercase() in KNOWN -> parts
+            i == 0 || (i == 1 && lower[0] == "system") -> parts.drop(i + 1)
+            parts.size == 1 && lower[0] in KNOWN -> parts
             else -> return null
         }
         if (rest.isEmpty()) return null
@@ -64,7 +85,9 @@ internal object CscPackage {
     fun read(input: InputStream, name: String, scratch: File): Map<String, ByteArray> {
         val sink = Sink()
         collect(input, name, scratch, 0, sink)
-        require(sink.files.keys.any { it.endsWith("/customer.xml") || it.endsWith("/sales_code.dat") }) {
+        require(sink.files.keys.any {
+            it.endsWith("/customer.xml") || it.endsWith("/sales_code.dat") || it.endsWith("/cscfeature.xml")
+        }) {
             "No CSC data (customer.xml, sales_code.dat) found in this file"
         }
         return sink.files

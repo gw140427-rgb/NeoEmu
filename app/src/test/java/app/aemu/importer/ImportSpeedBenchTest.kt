@@ -209,4 +209,64 @@ class ImportSpeedBenchTest {
         } finally { root.deleteRecursively() }
     }
 
+
+    /**
+     * [ChannelSource] reads from several threads at once: the shape parallel file extraction makes (every worker reads
+     * its file out of the one partition image). [locked] is what the source did before - position + read under a lock
+     * on the channel, so the workers queued; the branch reads positionally, which a FileChannel allows concurrently.
+     * The bytes must be identical either way; the times are printed, not asserted.
+     */
+    @Test fun parallelReadsOfOneImageVersusTheLockedChannel() {
+        val image = File(dir, "image.img")
+        val tile = ByteArray(1 shl 20)
+        val rnd = java.util.Random(20261215)
+        for (i in tile.indices) tile[i] = (rnd.nextInt() and 0xff).toByte()
+        image.outputStream().buffered(1 shl 18).use { o -> repeat(96) { o.write(tile) } }
+        val threads = UnpackPool.workers().coerceAtLeast(2)
+        val readsPerThread = 24
+        val chunk = 1 shl 18
+        fun run(locked: Boolean): Pair<Long, Long> {
+            FileChannel.open(image.toPath(), StandardOpenOption.READ).use { ch ->
+                val src = ChannelSource(ch)
+                val sums = LongArray(threads)
+                val t0 = System.nanoTime()
+                val workers = (0 until threads).map { t ->
+                    Thread {
+                        val buf = ByteArray(chunk)
+                        var sum = 0L
+                        for (r in 0 until readsPerThread) {
+                            val at = ((t * readsPerThread + r) % 96).toLong() * (1 shl 20) + (r % 4) * chunk
+                            if (locked) {
+                                synchronized(ch) {
+                                    ch.position(at)
+                                    val bb = java.nio.ByteBuffer.wrap(buf)
+                                    while (bb.hasRemaining()) if (ch.read(bb) < 0) break
+                                }
+                            } else {
+                                src.read(at, java.nio.ByteBuffer.wrap(buf))
+                            }
+                            for (b in buf) sum += b.toInt() and 0xff
+                        }
+                        sums[t] = sum
+                    }.apply { start() }
+                }
+                workers.forEach { it.join() }
+                return sums.sum() to (System.nanoTime() - t0) / 1_000_000
+            }
+        }
+        val lockedTimes = ArrayList<Long>()
+        val freeTimes = ArrayList<Long>()
+        var lockedSum = 0L
+        var freeSum = 0L
+        repeat(3) {
+            run(true).also { lockedSum = it.first; lockedTimes.add(it.second) }
+            run(false).also { freeSum = it.first; freeTimes.add(it.second) }
+            println("[bench] parallel image reads ($threads threads): locked channel ${lockedTimes.last()} ms, " +
+                "positional ${freeTimes.last()} ms")
+        }
+        assertEquals(lockedSum, freeSum)
+        println("[bench] parallel image reads, best of ${lockedTimes.size}: locked ${lockedTimes.min()} ms, " +
+            "positional ${freeTimes.min()} ms")
+        image.delete()
+    }
 }

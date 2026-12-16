@@ -93,20 +93,9 @@ object PropImports {
      * Seed harmless defaults only for keys neither the settings nor the firmware define; a typed value wins.
      */
     fun samsungBootDefaults(known: Map<String, String>, firmware: Map<String, String>): LinkedHashMap<String, String> {
-        val defaults = linkedMapOf(
-            "ro.boot.hwversion" to "1",
-            "ro.boot.hwc" to "GL",
-            "ro.boot.product.hardware.sku" to (firmware["ro.product.device"] ?: firmware["ro.product.system.device"] ?: "samsung"),
-            // CSC partition is not imported, so sales-code properties are empty; Samsung framework
-            // code parses some of these numerically in SystemServiceRegistry.<clinit> (SM-G960N log
-            // 2026-12-13: NumberFormatException "" even after the boot defaults above, with
-            // /system/csc/sales_code.dat missing). Seed neutral Korean-open defaults.
-            "ro.csc.sales_code" to "KOO",
-            "ro.csc.country_code" to "KOREA",
-            "ro.csc.countryiso_code" to "KR",
-            "persist.sys.sales_code" to "KOO",
-            "ro.build.changelist" to (firmware["ro.build.changelist"] ?: "0"),
-        )
+        // The full CSC/OMC-era name set lives in SamsungCompat (S10-S22 and Note20 read the OMC spellings,
+        // the S9 read the CSC ones; any left empty can feed the same numeric parse).
+        val defaults = SamsungCompat.bootDefaults(firmware)
         val out = LinkedHashMap<String, String>()
         for ((k, v) in defaults) if (known[k].isNullOrEmpty() && firmware[k].isNullOrEmpty()) out[k] = v
         return out

@@ -67,15 +67,22 @@ object VintfHalDeclarations {
     fun parse(manifestText: String): List<Hal> = halBlock.findAll(manifestText).mapNotNull { m ->
         val block = m.value
         val pkg = nameTag.find(block)?.groupValues?.get(1) ?: return@mapNotNull null
-        // an AIDL HAL has no <version> (it is identified by its interface); nothing here declares one
-        val version = versionTag.find(block)?.groupValues?.get(1) ?: return@mapNotNull null
-        val transport = transportTag.find(block)?.value?.trim() ?: "<transport>hwbinder</transport>"
         val format = formatAttr.find(m.value.substringBefore('>'))?.groupValues?.get(1) ?: "hidl"
+        // AIDL declarations (Android 12+ Samsung health) may carry no <version> at all, only fqnames
+        val fqnames = Regex("<fqname>\\s*([^<\\s]+)\\s*</fqname>").findAll(block).map { it.groupValues[1] }.toList()
+        val version = versionTag.find(block)?.groupValues?.get(1)
+            ?: fqnames.firstNotNullOfOrNull { Regex("^@(\\d+)\\.").find(it)?.groupValues?.get(1) }
+            ?: if (format == "aidl") "1" else return@mapNotNull null
+        val transport = transportTag.find(block)?.value?.trim() ?: "<transport>hwbinder</transport>"
         val interfaces = interfaceBlock.findAll(block).mapNotNull { i ->
             val iface = nameTag.find(i.value)?.groupValues?.get(1) ?: return@mapNotNull null
             iface to instanceTag.findAll(i.value).map { it.groupValues[1] }.toList()
         }.toList()
-        Hal(pkg, version, transport, interfaces, format)
+        // an AIDL block names its instances only in fqnames ("ISehHealth/sehhealth")
+        val allInterfaces = if (interfaces.isNotEmpty()) interfaces else
+            fqnames.mapNotNull { fq -> fq.substringAfterLast('@').split('/').takeIf { it.size == 2 }?.let { it[0] to listOf(it[1]) } }
+                .groupBy({ it.first }, { it.second.single() }).map { (k, v) -> k to v }
+        Hal(pkg, version, transport, allInterfaces, format)
     }.toList()
 
     /**
@@ -183,13 +190,18 @@ object VintfHalDeclarations {
         if (override) out.append(" override=\"true\"")
         out.append(">\n")
         out.append("        <name>").append(pkg).append("</name>\n")
-        out.append("        ").append(transport).append('\n')
-        out.append("        <version>").append(version).append("</version>\n")
-        for ((iface, names) in interfaces) {
-            out.append("        <interface>\n")
-            out.append("            <name>").append(iface).append("</name>\n")
-            for (n in names) out.append("            <instance>").append(n).append("</instance>\n")
-            out.append("        </interface>\n")
+        if (format == "aidl") {
+            for ((iface, names) in interfaces) for (n in names)
+                out.append("        <fqname>").append(iface).append('/').append(n).append("</fqname>\n")
+        } else {
+            out.append("        ").append(transport).append('\n')
+            out.append("        <version>").append(version).append("</version>\n")
+            for ((iface, names) in interfaces) {
+                out.append("        <interface>\n")
+                out.append("            <name>").append(iface).append("</name>\n")
+                for (n in names) out.append("            <instance>").append(n).append("</instance>\n")
+                out.append("        </interface>\n")
+            }
         }
         out.append("    </hal>")
     }

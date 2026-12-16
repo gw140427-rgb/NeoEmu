@@ -401,6 +401,20 @@ class VintfHalDeclarationsTest {
         assertNotNull(hals.firstOrNull { it.format == "hidl" })
     }
 
+    @Test fun aidlHealthDeclarationIsRebuiltAsAidl() {
+        // Android 12+ Samsung: the vendor health HAL is AIDL, fqnames only, no <version>
+        val firmware = """
+            <hal format="aidl">
+                <name>vendor.samsung.hardware.health</name>
+                <fqname>ISehHealth/sehhealth</fqname>
+            </hal>
+        """.trimIndent()
+        val out = VintfHalDeclarations.missingBlocks(firmware, "")
+        assertTrue(out.contains("<hal format=\"aidl\">"))
+        assertTrue(out.contains("<fqname>ISehHealth/sehhealth</fqname>"))
+        assertFalse(out.contains("<transport>"))
+    }
+
     @Test fun healthPackagesAreToldApartFromTheRest() {
         assertTrue(VintfHalDeclarations.isHealthPackage("android.hardware.health"))
         assertTrue(VintfHalDeclarations.isHealthPackage("vendor.samsung.hardware.health"))
