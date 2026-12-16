@@ -57,6 +57,31 @@ class UnpackPoolTest {
         } finally { pool.close() }
     }
 
+    @Test fun waitingForAPieceReportsAndCanCancel() {
+        // NeoEmu (2026-12-16): taking a member that was decoding ahead blocked in silence - the
+        // import screen kept showing the previous small member and cancel did nothing. The wait
+        // must report itself and honour a cancel thrown from the callback, leaving the job in the
+        // pool so close() still drops its temp file.
+        val dropped = AtomicInteger()
+        val pool = UnpackPool(2) { dropped.incrementAndGet() }
+        val gate = CountDownLatch(1)
+        try {
+            pool.submit("system.img.lz4") { gate.await(10, TimeUnit.SECONDS); "done" }
+            val waits = AtomicInteger()
+            val t = runCatching {
+                pool.take("system.img.lz4") {
+                    if (waits.incrementAndGet() >= 2) throw java.io.IOException("cancelled")
+                }
+            }.exceptionOrNull()
+            assertEquals("cancelled", t!!.message)
+            assertTrue("the wait must report itself, got ${waits.get()} reports", waits.get() >= 2)
+        } finally {
+            gate.countDown()
+            pool.close()
+        }
+        assertEquals(1, dropped.get())
+    }
+
     @Test fun leftoversAreDroppedWhenThePoolCloses() {
         val dropped = AtomicInteger()
         val pool = UnpackPool(2) { dropped.incrementAndGet() }
