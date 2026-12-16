@@ -44,10 +44,17 @@ jobs:
           yes | sdkmanager --licenses > /dev/null
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Build debug APK
+      - name: Test and build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --max-workers=2
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon --max-workers=2
+
+      - name: Report APK hash and signing certificate
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          ls -l "$APK"
+          sha256sum "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
