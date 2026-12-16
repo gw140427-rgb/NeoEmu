@@ -106,7 +106,9 @@ object AppPrefs {
     data class HostUiOptions(val cutoutBarrier: Boolean = false, val sunsetNavbar: Boolean = true,
         val tabletNavbarRotation: Boolean = true, val holoNavbar: Boolean = false,
         val brokenScreen: Boolean = false, val brokenScreenPreset: String = "note20_ultra",
-        val brokenScreenLevel: Int = 60)
+        val brokenScreenLevel: Int = 60,
+        // CSV of BrokenEffect ids (ui/BrokenScreen.kt); default = every extra effect on
+        val brokenEffects: String = "thermal,battery_drain,no_charge,camera_blur,speaker_crackle,boot_loop,download_mode,recovery_mode,spen_fingerprint,burn_in")
     // The VM runs in another process: read an atomic file on resume, not cached SharedPreferences.
     fun hostUiOptions(ctx: Context): HostUiOptions = runCatching {
         val file = android.util.AtomicFile(java.io.File(ctx.filesDir, "host-ui.json"))
@@ -114,7 +116,8 @@ object AppPrefs {
         HostUiOptions(json.optBoolean("cutoutBarrier", false), json.optBoolean("sunsetNavbar", true),
             json.optBoolean("tabletNavbarRotation", true), json.optBoolean("holoNavbar", false),
             json.optBoolean("brokenScreen", false), json.optString("brokenScreenPreset", "note20_ultra"),
-            json.optInt("brokenScreenLevel", 60).coerceIn(0, 100))
+            json.optInt("brokenScreenLevel", 60).coerceIn(0, 100),
+            json.optString("brokenEffects", HostUiOptions().brokenEffects))
     }.getOrDefault(HostUiOptions())
 
     fun setHostUiOptions(ctx: Context, options: HostUiOptions) {
@@ -125,6 +128,7 @@ object AppPrefs {
                 .put("sunsetNavbar", options.sunsetNavbar).put("tabletNavbarRotation", options.tabletNavbarRotation).put("holoNavbar", options.holoNavbar)
                 .put("brokenScreen", options.brokenScreen).put("brokenScreenPreset", options.brokenScreenPreset)
                 .put("brokenScreenLevel", options.brokenScreenLevel.coerceIn(0, 100))
+                .put("brokenEffects", options.brokenEffects)
                 .toString().toByteArray(Charsets.UTF_8))
             file.finishWrite(stream)
         } catch (error: Throwable) { file.failWrite(stream); throw error }

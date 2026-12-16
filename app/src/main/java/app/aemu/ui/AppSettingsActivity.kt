@@ -320,6 +320,7 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
                             BrokenScreenPreset.S20 to R.string.as_broken_preset_s20,
                             BrokenScreenPreset.S21 to R.string.as_broken_preset_s21,
                             BrokenScreenPreset.WRECKED to R.string.as_broken_preset_wrecked,
+                            BrokenScreenPreset.BRICK to R.string.as_broken_preset_brick,
                         )
                         for ((preset, label) in presets) {
                             Row(
@@ -350,6 +351,33 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
                             valueRange = 0f..100f,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
+                        // Extra dying-phone effects, each on/off. All display-only theatre over the
+                        // guest picture; the host phone and guest execution/input are untouched.
+                        Text(
+                            stringResource(R.string.as_broken_effects),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+                        )
+                        val fxLabels = listOf(
+                            BrokenEffect.THERMAL to R.string.as_broken_fx_thermal,
+                            BrokenEffect.BATTERY_DRAIN to R.string.as_broken_fx_battery_drain,
+                            BrokenEffect.NO_CHARGE to R.string.as_broken_fx_no_charge,
+                            BrokenEffect.CAMERA_BLUR to R.string.as_broken_fx_camera_blur,
+                            BrokenEffect.SPEAKER_CRACKLE to R.string.as_broken_fx_speaker_crackle,
+                            BrokenEffect.BOOT_LOOP to R.string.as_broken_fx_boot_loop,
+                            BrokenEffect.DOWNLOAD_MODE to R.string.as_broken_fx_download_mode,
+                            BrokenEffect.RECOVERY_MODE to R.string.as_broken_fx_recovery_mode,
+                            BrokenEffect.SPEN_FINGERPRINT to R.string.as_broken_fx_spen_fingerprint,
+                            BrokenEffect.BURN_IN to R.string.as_broken_fx_burn_in,
+                        )
+                        val fxOn = BrokenEffect.parse(hostUi.brokenEffects)
+                        for ((effect, label) in fxLabels) {
+                            Toggle(stringResource(label), "", effect in fxOn) { on ->
+                                val next = if (on) fxOn + effect else fxOn - effect
+                                hostUi = hostUi.copy(brokenEffects = BrokenEffect.encode(next))
+                                AppPrefs.setHostUiOptions(ctx, hostUi)
+                            }
+                        }
                     }
                     // the navigation bar style is now part of the VM screen theme (Original, Sunset, 2.x-5.x eras, own themes)
                     VmThemeRow()

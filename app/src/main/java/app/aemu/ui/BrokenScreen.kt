@@ -27,7 +27,43 @@ data class BrokenSpec(
     val inks: List<BrokenInk>,
     /** 0..1: how hard the picture flickers. */
     val flicker: Float,
+    /** Brick stage: the guest picture goes black and only the (fake) power button brings it back. Display only. */
+    val brick: Boolean = false,
 )
+
+/**
+ * Extra dying-phone effects, each toggleable in settings (stored as a CSV of [id]s in
+ * AppPrefs.HostUiOptions.brokenEffects). All of them are drawn by the overlay only: the host phone and
+ * the guest's execution/input are never touched. The one real action is reviving a brick with a long
+ * power press, which reboots the guest through the normal VmActivity path.
+ */
+enum class BrokenEffect(val id: String) {
+    THERMAL("thermal"),               // 발열: brightness drops, temperature warning
+    BATTERY_DRAIN("battery_drain"),   // 배터리 광탈: fake percent falls off a cliff
+    NO_CHARGE("no_charge"),           // 충전 안 됨: plugged in, percent refuses to rise
+    CAMERA_BLUR("camera_blur"),       // 카메라 초점 안 맞음: focus hunting veil
+    SPEAKER_CRACKLE("speaker_crackle"), // 스피커 찢어짐: jagged waveform (visual only, no host audio)
+    BOOT_LOOP("boot_loop"),           // 부팅 루프: logo, black, logo, black...
+    DOWNLOAD_MODE("download_mode"),   // 다운로드 모드 화면 연출
+    RECOVERY_MODE("recovery_mode"),   // 리커버리 화면 연출
+    SPEN_FINGERPRINT("spen_fingerprint"), // S펜·지문 안 먹음
+    BURN_IN("burn_in"),               // 잔상·번인: ghost UI burned into the panel
+    ;
+
+    companion object {
+        /** Everything on by default; settings toggles turn individual effects off. */
+        val DEFAULT_CSV: String = entries.joinToString(",") { it.id }
+
+        fun parse(csv: String?): Set<BrokenEffect> {
+            if (csv == null) return entries.toSet()
+            val ids = csv.split(',').map { it.trim() }.toSet()
+            return entries.filter { it.id in ids }.toSet()
+        }
+
+        fun encode(effects: Set<BrokenEffect>): String =
+            entries.filter { it in effects }.joinToString(",") { it.id }
+    }
+}
 
 /** The old-phone presets. Stored by [id] in AppPrefs.HostUiOptions; unknown ids fall back to Note20 Ultra. */
 enum class BrokenScreenPreset(val id: String, val spec: BrokenSpec) {
@@ -92,6 +128,16 @@ enum class BrokenScreenPreset(val id: String, val spec: BrokenSpec) {
         ),
         flicker = 0.85f,
     )),
+    // Brick: black screen, a faint LED blink, nothing answers. The menu power button revives it
+    // (short press = boot-logo theatre, long press = a real guest reboot); left alone it dies again.
+    BRICK("brick", BrokenSpec(
+        severity = 100,
+        lines = listOf(BrokenLine(0.5f, 0.003f, pink = false, alpha = 120)),
+        impacts = listOf(BrokenImpact(0.5f, 0.5f, 0.60f, seed = 66_666L)),
+        inks = listOf(BrokenInk(0.5f, 0.5f, 0.60f, 0.60f, seed = 79L)),
+        flicker = 0.15f,
+        brick = true,
+    )),
     ;
 
     companion object {
@@ -135,4 +181,26 @@ object BrokenScreen {
     /** Next delay around [meanMs], 0.4x..1.6x, so events feel like they happen by themselves. */
     fun jitteredDelay(meanMs: Long, rnd: Random): Long =
         (meanMs * (0.4f + rnd.nextFloat() * 1.2f)).roundToInt().toLong().coerceAtLeast(400L)
+
+    /** Mean milliseconds between extra-effect bursts (thermal, camera, speaker, ...) at [severity]. */
+    fun effectIntervalMs(severity: Int): Long {
+        val s = severity.coerceIn(0, 100) / 100f
+        return (36_000f - 30_000f * s * s).roundToInt().toLong().coerceAtLeast(4_000L)
+    }
+
+    /**
+     * Fake battery percent [elapsedMs] after the overlay switched on: starts at 87 and falls off a
+     * cliff, faster the worse the preset is. With [charging] (the no-charge effect) it still falls,
+     * just slower — plugged in and losing charge is the whole joke. Never below 1: it never quite dies.
+     */
+    fun batteryPercentAt(elapsedMs: Long, severity: Int, charging: Boolean): Int {
+        val perSecond = (0.15f + severity.coerceIn(0, 100) / 100f * 0.85f) * if (charging) 0.35f else 1f
+        return (87f - elapsedMs.coerceAtLeast(0L) / 1000f * perSecond).roundToInt().coerceIn(1, 87)
+    }
+
+    /** Fake panel temperature in °C at [severity], for the thermal warning banner. */
+    fun fakeTemperatureC(severity: Int): Int = 38 + (severity.coerceIn(0, 100) * 14 / 100)
+
+    /** How dark the thermal brightness drop gets (alpha 0..255) at [severity]. */
+    fun thermalDimAlpha(severity: Int): Int = (40 + severity.coerceIn(0, 100) * 1.1f).roundToInt().coerceIn(0, 160)
 }

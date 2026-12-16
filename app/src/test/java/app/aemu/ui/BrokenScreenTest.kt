@@ -59,6 +59,38 @@ class BrokenScreenTest {
         assertEquals(3, BrokenScreen.maxPopups(95))
     }
 
+    @Test fun brickPresetResolvesAndIsTheOnlyBrick() {
+        assertEquals(BrokenScreenPreset.BRICK, BrokenScreenPreset.of("brick"))
+        assertTrue(BrokenScreenPreset.BRICK.spec.brick)
+        for (preset in BrokenScreenPreset.entries) {
+            if (preset != BrokenScreenPreset.BRICK) assertTrue(!preset.spec.brick)
+        }
+    }
+
+    @Test fun effectsParseEncodeRoundTrip() {
+        assertEquals(BrokenEffect.entries.toSet(), BrokenEffect.parse(null))
+        assertEquals(BrokenEffect.entries.toSet(), BrokenEffect.parse(BrokenEffect.DEFAULT_CSV))
+        assertEquals(emptySet<BrokenEffect>(), BrokenEffect.parse(""))
+        assertEquals(setOf(BrokenEffect.THERMAL, BrokenEffect.BURN_IN),
+            BrokenEffect.parse("thermal,burn_in,no-such-effect"))
+        val some = setOf(BrokenEffect.BOOT_LOOP, BrokenEffect.NO_CHARGE)
+        assertEquals(some, BrokenEffect.parse(BrokenEffect.encode(some)))
+    }
+
+    @Test fun batteryDrainsAndChargingStillLoses() {
+        assertEquals(87, BrokenScreen.batteryPercentAt(0L, 80, charging = false))
+        assertTrue(BrokenScreen.batteryPercentAt(60_000L, 80, charging = false) < 40)
+        // Plugged in (no-charge effect): falls slower, but still falls.
+        val plugged = BrokenScreen.batteryPercentAt(60_000L, 80, charging = true)
+        assertTrue(plugged in 41..86)
+        assertEquals(1, BrokenScreen.batteryPercentAt(86_400_000L, 100, charging = false))
+        // Worse preset, faster drain; hotter panel, darker screen.
+        assertTrue(BrokenScreen.batteryPercentAt(30_000L, 100, false) < BrokenScreen.batteryPercentAt(30_000L, 10, false))
+        assertTrue(BrokenScreen.fakeTemperatureC(100) > BrokenScreen.fakeTemperatureC(0))
+        assertTrue(BrokenScreen.thermalDimAlpha(100) > BrokenScreen.thermalDimAlpha(0))
+        assertTrue(BrokenScreen.effectIntervalMs(100) < BrokenScreen.effectIntervalMs(0))
+    }
+
     @Test fun jitteredDelayStaysAroundTheMean() {
         val rnd = Random(42)
         repeat(200) {

@@ -28,6 +28,8 @@ class BrokenScreenOverlayView(context: Context) : View(context) {
     private var level: Int = 60
     private var severity: Int = 0
     private var enabledMode: Boolean = false
+    private var effects: Set<BrokenEffect> = BrokenEffect.entries.toSet()
+    private var startedAt = 0L
 
     private val rnd = Random(System.nanoTime())
     private var running = false
@@ -35,6 +37,23 @@ class BrokenScreenOverlayView(context: Context) : View(context) {
     private var nextGhostAt = 0L
     private var nextGlitchAt = 0L
     private var shakeUntil = 0L
+
+    // Brick stage: black screen until the power button revives it. Display only — the guest keeps
+    // running underneath; a long power press additionally reboots the guest for real (VmActivity).
+    private var bricked = false
+    private var brickSince = 0L
+    private var brickAgainAt = 0L
+    private var bootUntil = 0L
+    private var bootLoopsLeft = 0
+
+    // Extra-effect bursts, each with its own next/until clock.
+    private var nextThermalAt = 0L; private var thermalUntil = 0L
+    private var nextCameraAt = 0L; private var cameraUntil = 0L
+    private var nextSpeakerAt = 0L; private var speakerUntil = 0L
+    private var nextBootLoopAt = 0L; private var bootLoopUntil = 0L
+    private var nextDownloadAt = 0L; private var downloadUntil = 0L
+    private var nextRecoveryAt = 0L; private var recoveryUntil = 0L
+    private var nextSpenAt = 0L; private var spenUntil = 0L
 
     private data class Popup(val text: String, val bornAt: Long, val ttlMs: Long, val dx: Float, val dy: Float)
     private data class Ghost(var x: Float, var y: Float, var vx: Float, var vy: Float, val bornAt: Long, val ttlMs: Long)
@@ -60,25 +79,72 @@ class BrokenScreenOverlayView(context: Context) : View(context) {
     /** Display only: touches fall through to the guest screen below, always. */
     override fun onTouchEvent(event: MotionEvent): Boolean = false
 
-    fun setMode(enabled: Boolean, preset: BrokenScreenPreset, level: Int) {
-        val changed = enabled != enabledMode || preset != this.preset || level != this.level
+    fun setMode(enabled: Boolean, preset: BrokenScreenPreset, level: Int,
+                effects: Set<BrokenEffect> = BrokenEffect.entries.toSet()) {
+        val changed = enabled != enabledMode || preset != this.preset || level != this.level || effects != this.effects
         enabledMode = enabled
         this.preset = preset
         this.level = level
+        this.effects = effects
         severity = if (enabled) BrokenScreen.effectiveSeverity(preset, level) else 0
         visibility = if (enabled) VISIBLE else GONE
         if (!enabled) {
             popups.clear(); ghosts.clear(); glitch = null
+            bricked = false; bootUntil = 0L; bootLoopsLeft = 0
             stopLoop()
         } else if (changed) {
             val now = SystemClock.uptimeMillis()
+            startedAt = now
             // First popup/ghost/glitch come soon after switching on, then at the severity's pace.
             nextPopupAt = now + BrokenScreen.jitteredDelay(BrokenScreen.popupIntervalMs(severity) / 3, rnd)
             nextGhostAt = now + BrokenScreen.jitteredDelay(BrokenScreen.ghostIntervalMs(severity) / 2, rnd)
             nextGlitchAt = now + BrokenScreen.jitteredDelay(BrokenScreen.glitchIntervalMs(severity) / 2, rnd)
+            val fx = BrokenScreen.effectIntervalMs(severity)
+            nextThermalAt = now + BrokenScreen.jitteredDelay(fx / 3, rnd)
+            nextCameraAt = now + BrokenScreen.jitteredDelay(fx / 2, rnd)
+            nextSpeakerAt = now + BrokenScreen.jitteredDelay(fx / 2, rnd)
+            nextBootLoopAt = now + BrokenScreen.jitteredDelay(fx, rnd)
+            nextDownloadAt = now + BrokenScreen.jitteredDelay(fx * 2, rnd)
+            nextRecoveryAt = now + BrokenScreen.jitteredDelay(fx * 2 + fx / 2, rnd)
+            nextSpenAt = now + BrokenScreen.jitteredDelay(fx / 3, rnd)
+            // The brick preset dies shortly after the machine opens; other presets start alive.
+            bricked = false; bootUntil = 0L; bootLoopsLeft = 0
+            brickAgainAt = if (preset.spec.brick) now + 2_500L else 0L
             startLoop()
         }
         invalidate()
+    }
+
+    /** True while the brick stage has the screen black. */
+    val isBricked: Boolean get() = enabledMode && bricked
+
+    /** Kill the picture now (menu: "brick it"). Only works while broken-screen mode is on. */
+    fun brickNow() {
+        if (!enabledMode) return
+        bricked = true
+        brickSince = SystemClock.uptimeMillis()
+        bootUntil = 0L; bootLoopsLeft = 0
+        popups.clear(); ghosts.clear()
+        startLoop()
+        invalidate()
+    }
+
+    /**
+     * The power button against a brick: boot-logo theatre, a couple of boot loops if that effect is
+     * on, then the (still broken) picture comes back. Returns true when it handled the press, so
+     * VmActivity does not also send the key to the guest.
+     */
+    fun reviveWithPower(): Boolean {
+        if (!isBricked) return false
+        val now = SystemClock.uptimeMillis()
+        bricked = false
+        bootUntil = now + 2_600L
+        bootLoopsLeft = if (BrokenEffect.BOOT_LOOP in effects) 2 else 0
+        // A brick preset does not stay alive for long.
+        brickAgainAt = if (preset.spec.brick) now + 45_000L + rnd.nextLong(30_000L) else 0L
+        startLoop()
+        invalidate()
+        return true
     }
 
     private val tick = object : Runnable {
@@ -118,6 +184,31 @@ class BrokenScreenOverlayView(context: Context) : View(context) {
 
     private fun step() {
         val now = SystemClock.uptimeMillis()
+        // Brick stage: die when told to, stay dead until the power button, loop the boot logo a
+        // couple of times on the way back if the boot-loop effect is on.
+        if (!bricked && brickAgainAt in 1..now && bootUntil <= now) brickNow()
+        if (bootUntil in 1..now) {
+            if (bootLoopsLeft > 0) {
+                bootLoopsLeft--
+                bootUntil = now + 1_400L // black gap, then the logo again (drawn while bootUntil runs)
+            } else bootUntil = 0L
+        }
+        if (bricked) return // a brick does nothing, beautifully
+
+        fun burst(nextAt: Long, effect: BrokenEffect, meanMs: Long, fire: (Long) -> Unit): Long {
+            if (now < nextAt) return nextAt
+            if (effect in effects) fire(now)
+            return now + BrokenScreen.jitteredDelay(meanMs, rnd)
+        }
+        val fx = BrokenScreen.effectIntervalMs(severity)
+        nextThermalAt = burst(nextThermalAt, BrokenEffect.THERMAL, fx) { thermalUntil = it + 6_000L + rnd.nextLong(6_000L) }
+        nextCameraAt = burst(nextCameraAt, BrokenEffect.CAMERA_BLUR, fx) { cameraUntil = it + 4_000L + rnd.nextLong(4_000L) }
+        nextSpeakerAt = burst(nextSpeakerAt, BrokenEffect.SPEAKER_CRACKLE, fx) { speakerUntil = it + 2_500L + rnd.nextLong(2_500L) }
+        nextBootLoopAt = burst(nextBootLoopAt, BrokenEffect.BOOT_LOOP, fx * 2) { bootLoopUntil = it + 7_000L }
+        nextDownloadAt = burst(nextDownloadAt, BrokenEffect.DOWNLOAD_MODE, fx * 3) { downloadUntil = it + 6_000L }
+        nextRecoveryAt = burst(nextRecoveryAt, BrokenEffect.RECOVERY_MODE, fx * 3) { recoveryUntil = it + 6_000L }
+        nextSpenAt = burst(nextSpenAt, BrokenEffect.SPEN_FINGERPRINT, fx) { spenUntil = it + 4_500L }
+
         if (now >= nextPopupAt) {
             if (popups.size < BrokenScreen.maxPopups(severity)) {
                 val errors = resources.getStringArray(R.array.broken_fake_errors)
@@ -172,6 +263,15 @@ class BrokenScreenOverlayView(context: Context) : View(context) {
         val spec = preset.spec
         val sev = severity / 100f
 
+        // Full-screen stages take over the whole guest picture.
+        when {
+            bricked -> { drawBrick(canvas, w, h, now); return }
+            bootUntil > now -> { drawBootLogo(canvas, w, h, now); return }
+            downloadUntil > now && BrokenEffect.DOWNLOAD_MODE in effects -> { drawDownloadMode(canvas, w, h, now); return }
+            recoveryUntil > now && BrokenEffect.RECOVERY_MODE in effects -> { drawRecoveryMode(canvas, w, h, now); return }
+            bootLoopUntil > now && BrokenEffect.BOOT_LOOP in effects -> { drawBootLoop(canvas, w, h, now); return }
+        }
+
         canvas.save()
         // The whole picture shakes by itself now and then; worse presets also tremble a little all the time.
         val shaking = now < shakeUntil
@@ -197,6 +297,265 @@ class BrokenScreenOverlayView(context: Context) : View(context) {
         for (g in ghosts) drawGhost(canvas, w, h, g, now)
         for (p in popups) drawPopup(canvas, w, h, p, now)
         canvas.restore()
+
+        // Extra dying-phone effects, drawn steady (not shaking with the picture).
+        if (BrokenEffect.BURN_IN in effects) drawBurnIn(canvas, w, h, sev)
+        if (cameraUntil > now && BrokenEffect.CAMERA_BLUR in effects) drawCameraBlur(canvas, w, h, now)
+        if (thermalUntil > now && BrokenEffect.THERMAL in effects) drawThermal(canvas, w, h, now)
+        if (speakerUntil > now && BrokenEffect.SPEAKER_CRACKLE in effects) drawSpeakerCrackle(canvas, w, h, now)
+        if (spenUntil > now && BrokenEffect.SPEN_FINGERPRINT in effects) drawSpenFingerprint(canvas, w, h, now)
+        if (BrokenEffect.BATTERY_DRAIN in effects || BrokenEffect.NO_CHARGE in effects) drawBattery(canvas, w, h, now)
+    }
+
+    // ---- brick / boot / download / recovery full-screen stages (all theatre; guest untouched) ----
+
+    private fun fillBlack(canvas: Canvas, w: Float, h: Float) {
+        paint.style = Paint.Style.FILL; paint.xfermode = null
+        paint.color = Color.BLACK; paint.alpha = 255
+        canvas.drawRect(0f, 0f, w, h, paint)
+    }
+
+    private fun centreText(canvas: Canvas, w: Float, y: Float, text: String, size: Float, color: Int, alpha: Int = 255, bold: Boolean = false) {
+        textPaint.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        textPaint.textSize = size; textPaint.color = color; textPaint.alpha = alpha
+        textPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText(text, w / 2f, y, textPaint)
+        textPaint.textAlign = Paint.Align.LEFT
+    }
+
+    private fun drawBrick(canvas: Canvas, w: Float, h: Float, now: Long) {
+        fillBlack(canvas, w, h)
+        // One green line survives, because of course it does. And a faint LED blink up top.
+        paint.style = Paint.Style.FILL; paint.xfermode = null
+        paint.color = Color.rgb(0, 255, 65); paint.alpha = 70
+        canvas.drawRect(w * 0.5f - 1f, 0f, w * 0.5f + 1f, h, paint)
+        if ((now / 900L) % 4L == 0L) {
+            paint.color = Color.rgb(255, 60, 60); paint.alpha = 160
+            canvas.drawCircle(w * 0.5f, h * 0.03f, w * 0.008f + 2f, paint)
+        }
+        // After a while, a whisper of a hint so nobody is stuck with a black guest forever.
+        if (now - brickSince > 5_000L) {
+            centreText(canvas, w, h * 0.94f, context.getString(R.string.broken_brick_hint),
+                w * 0.034f, Color.rgb(120, 120, 128), alpha = 150)
+        }
+    }
+
+    private fun drawBootLogo(canvas: Canvas, w: Float, h: Float, now: Long) {
+        fillBlack(canvas, w, h)
+        // Logo, black gap, logo again while boot loops remain.
+        val phase = (bootUntil - now) % 1_400L
+        if (bootLoopsLeft > 0 && phase < 450L) return
+        centreText(canvas, w, h * 0.46f, context.getString(R.string.broken_boot_logo),
+            w * 0.085f, Color.WHITE, bold = true)
+        centreText(canvas, w, h * 0.52f, context.getString(R.string.broken_boot_sub),
+            w * 0.036f, Color.rgb(160, 160, 168))
+        // A progress bar that never quite finishes.
+        val t = ((now % 2_600L) / 2_600f)
+        paint.style = Paint.Style.FILL; paint.xfermode = null
+        paint.color = Color.rgb(60, 60, 68); paint.alpha = 255
+        canvas.drawRect(w * 0.3f, h * 0.58f, w * 0.7f, h * 0.58f + 5f, paint)
+        paint.color = Color.rgb(0, 200, 255)
+        canvas.drawRect(w * 0.3f, h * 0.58f, w * (0.3f + 0.38f * t), h * 0.58f + 5f, paint)
+    }
+
+    private fun drawBootLoop(canvas: Canvas, w: Float, h: Float, now: Long) {
+        // Logo for a bit, black for a bit, repeat. It is never going to finish booting.
+        val cycle = (bootLoopUntil - now) % 2_333L
+        if (cycle < 800L) { fillBlack(canvas, w, h); return }
+        bootUntil = now + cycle // reuse the logo drawing for this cycle
+        drawBootLogo(canvas, w, h, now)
+        bootUntil = 0L
+    }
+
+    private fun drawDownloadMode(canvas: Canvas, w: Float, h: Float, now: Long) {
+        paint.style = Paint.Style.FILL; paint.xfermode = null
+        paint.color = Color.rgb(0, 128, 128); paint.alpha = 255
+        canvas.drawRect(0f, 0f, w, h, paint)
+        centreText(canvas, w, h * 0.30f, context.getString(R.string.broken_download_title),
+            w * 0.07f, Color.WHITE, bold = true)
+        centreText(canvas, w, h * 0.38f, context.getString(R.string.broken_download_sub),
+            w * 0.038f, Color.rgb(220, 245, 245))
+        // Stuck at 47% forever.
+        paint.color = Color.rgb(0, 90, 90)
+        canvas.drawRect(w * 0.18f, h * 0.48f, w * 0.82f, h * 0.48f + h * 0.02f, paint)
+        paint.color = Color.WHITE
+        canvas.drawRect(w * 0.18f, h * 0.48f, w * (0.18f + 0.64f * 0.47f), h * 0.48f + h * 0.02f, paint)
+        centreText(canvas, w, h * 0.56f, "47%", w * 0.05f, Color.WHITE, bold = true)
+        if ((now / 700L) % 2L == 0L) {
+            centreText(canvas, w, h * 0.64f, context.getString(R.string.broken_download_warn),
+                w * 0.036f, Color.rgb(255, 230, 150))
+        }
+    }
+
+    private fun drawRecoveryMode(canvas: Canvas, w: Float, h: Float, now: Long) {
+        fillBlack(canvas, w, h)
+        monoPaint.textAlign = Paint.Align.LEFT
+        monoPaint.textSize = w * 0.042f
+        val lines = context.resources.getStringArray(R.array.broken_recovery_lines)
+        val highlight = ((now / 1_100L) % maxOf(1, lines.size - 1)).toInt() + 1
+        var y = h * 0.16f
+        for ((i, line) in lines.withIndex()) {
+            if (i == highlight) {
+                paint.style = Paint.Style.FILL; paint.xfermode = null
+                paint.color = Color.rgb(0, 90, 200); paint.alpha = 255
+                canvas.drawRect(w * 0.06f, y - monoPaint.textSize, w * 0.94f, y + monoPaint.textSize * 0.35f, paint)
+            }
+            monoPaint.color = if (i == 0) Color.rgb(255, 210, 60) else Color.rgb(210, 220, 255)
+            monoPaint.alpha = 255
+            canvas.drawText(line, w * 0.09f, y, monoPaint)
+            y += monoPaint.textSize * 1.7f
+        }
+    }
+
+    // ---- extra effect bursts ----
+
+    private fun banner(canvas: Canvas, w: Float, h: Float, topFrac: Float, title: String, body: String, accent: Int) {
+        val left = w * 0.07f; val right = w * 0.93f
+        val top = h * topFrac; val pad = w * 0.04f
+        val titleSize = w * 0.044f; val bodySize = w * 0.037f
+        val bottom = top + pad * 2f + titleSize * 1.4f + bodySize * 1.5f
+        paint.style = Paint.Style.FILL; paint.xfermode = null
+        paint.color = Color.rgb(28, 28, 34); paint.alpha = 238
+        canvas.drawRoundRect(RectF(left, top, right, bottom), w * 0.04f, w * 0.04f, paint)
+        paint.color = accent; paint.alpha = 255
+        canvas.drawRect(left, top, left + w * 0.014f, bottom, paint)
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.typeface = Typeface.DEFAULT_BOLD; textPaint.textSize = titleSize
+        textPaint.color = Color.WHITE; textPaint.alpha = 255
+        canvas.drawText(title, left + pad, top + pad + titleSize, textPaint)
+        textPaint.typeface = Typeface.DEFAULT; textPaint.textSize = bodySize
+        textPaint.color = Color.rgb(200, 200, 208)
+        canvas.drawText(body, left + pad, top + pad + titleSize * 1.4f + bodySize, textPaint)
+    }
+
+    private fun drawThermal(canvas: Canvas, w: Float, h: Float, now: Long) {
+        // Brightness drops hard and stays dropped while the warning is up.
+        paint.style = Paint.Style.FILL; paint.xfermode = null
+        paint.color = Color.BLACK; paint.alpha = BrokenScreen.thermalDimAlpha(severity)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.color = Color.rgb(255, 90, 0); paint.alpha = 26
+        canvas.drawRect(0f, 0f, w, h, paint)
+        banner(canvas, w, h, 0.06f,
+            context.getString(R.string.broken_thermal_title, BrokenScreen.fakeTemperatureC(severity)),
+            context.getString(R.string.broken_thermal_body), Color.rgb(255, 120, 0))
+    }
+
+    private fun drawBattery(canvas: Canvas, w: Float, h: Float, now: Long) {
+        val charging = BrokenEffect.NO_CHARGE in effects
+        val pct = BrokenScreen.batteryPercentAt(now - startedAt, severity, charging)
+        // Fake status pill, top right: percent falling off a cliff, plug with an X when not charging.
+        val pillW = w * 0.34f; val pillH = h * 0.045f
+        val left = w - pillW - w * 0.03f; val top = h * 0.025f
+        paint.style = Paint.Style.FILL; paint.xfermode = null
+        paint.color = Color.BLACK; paint.alpha = 190
+        canvas.drawRoundRect(RectF(left, top, left + pillW, top + pillH), pillH / 2f, pillH / 2f, paint)
+        val low = pct <= 20
+        paint.color = if (low && (now / 500L) % 2L == 0L) Color.rgb(255, 60, 60) else Color.WHITE
+        paint.alpha = 255
+        val bx = left + pillW * 0.08f; val by = top + pillH * 0.28f
+        val bw = pillW * 0.34f; val bh = pillH * 0.44f
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.5f
+        canvas.drawRoundRect(RectF(bx, by, bx + bw, by + bh), 4f, 4f, paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawRect(bx + bw, by + bh * 0.3f, bx + bw + 4f, by + bh * 0.7f, paint)
+        paint.color = if (low) Color.rgb(255, 60, 60) else Color.rgb(0, 220, 110)
+        canvas.drawRect(bx + 3f, by + 3f, bx + 3f + (bw - 6f) * pct / 100f, by + bh - 3f, paint)
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.typeface = Typeface.DEFAULT_BOLD; textPaint.textSize = pillH * 0.52f
+        textPaint.color = if (low) Color.rgb(255, 90, 90) else Color.WHITE; textPaint.alpha = 255
+        val label = if (charging) "$pct% ✕⚡" else "$pct%"
+        canvas.drawText(label, bx + bw + pillW * 0.10f, top + pillH * 0.70f, textPaint)
+        if (charging && (now / 1_600L) % 3L == 0L) {
+            banner(canvas, w, h, 0.10f, context.getString(R.string.broken_no_charge_title),
+                context.getString(R.string.broken_no_charge_body), Color.rgb(255, 200, 0))
+        } else if (BrokenEffect.BATTERY_DRAIN in effects && low && (now / 1_600L) % 3L == 1L) {
+            banner(canvas, w, h, 0.10f, context.getString(R.string.broken_battery_title, pct),
+                context.getString(R.string.broken_battery_body), Color.rgb(255, 60, 60))
+        }
+    }
+
+    private fun drawCameraBlur(canvas: Canvas, w: Float, h: Float, now: Long) {
+        // A milky veil and focus brackets hunting back and forth: never locks, never sharp.
+        paint.style = Paint.Style.FILL; paint.xfermode = null
+        paint.color = Color.WHITE; paint.alpha = 58
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.color = Color.rgb(180, 200, 220); paint.alpha = 40
+        canvas.drawRect(w * 0.012f, 0f, w, h, paint) // doubled edge, like a smeared lens
+        val hunt = 0.30f + sin(now / 280.0).toFloat() * 0.10f
+        val cx = w * 0.5f; val cy = h * 0.46f
+        val half = w * hunt / 2f; val arm = w * 0.07f
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = 4f
+        paint.color = if ((now / 600L) % 2L == 0L) Color.rgb(255, 210, 0) else Color.WHITE
+        paint.alpha = 230
+        for ((sx, sy) in listOf(-1f to -1f, 1f to -1f, -1f to 1f, 1f to 1f)) {
+            val x = cx + sx * half; val y = cy + sy * half
+            canvas.drawLine(x, y, x - sx * arm, y, paint)
+            canvas.drawLine(x, y, x, y - sy * arm, paint)
+        }
+        centreText(canvas, w, h * 0.78f, context.getString(R.string.broken_camera_body),
+            w * 0.038f, Color.WHITE, alpha = 220)
+    }
+
+    private fun drawSpeakerCrackle(canvas: Canvas, w: Float, h: Float, now: Long) {
+        // Visual only: a waveform tearing itself apart. No host audio is played.
+        val midY = h * 0.82f; val amp = h * 0.055f
+        val r = Random(now / 90L)
+        paint.style = Paint.Style.STROKE; paint.xfermode = null
+        paint.strokeWidth = 3.5f; paint.color = Color.rgb(255, 80, 80); paint.alpha = 235
+        val path = Path()
+        val steps = 48
+        for (i in 0..steps) {
+            val x = w * 0.08f + w * 0.84f * i / steps
+            val spike = if (r.nextFloat() < 0.18f) (r.nextFloat() - 0.5f) * 2.4f else (r.nextFloat() - 0.5f)
+            val y = midY + spike * amp
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        canvas.drawPath(path, paint)
+        centreText(canvas, w, h * 0.74f, context.getString(R.string.broken_speaker_body),
+            w * 0.038f, Color.rgb(255, 160, 160), alpha = 230)
+    }
+
+    private fun drawSpenFingerprint(canvas: Canvas, w: Float, h: Float, now: Long) {
+        banner(canvas, w, h, 0.16f, context.getString(R.string.broken_spen_title),
+            context.getString(R.string.broken_spen_body), Color.rgb(170, 120, 255))
+        // A fingerprint ring that shakes and refuses, low on the screen.
+        val cx = w * 0.5f + sin(now / 45.0).toFloat() * w * 0.006f
+        val cy = h * 0.80f
+        paint.style = Paint.Style.STROKE; paint.xfermode = null
+        for (ring in 1..4) {
+            paint.color = Color.rgb(255, 90, 90); paint.alpha = 200 - ring * 30
+            paint.strokeWidth = 3f
+            canvas.drawArc(RectF(cx - w * 0.028f * ring, cy - w * 0.036f * ring,
+                cx + w * 0.028f * ring, cy + w * 0.036f * ring), -200f, 220f, false, paint)
+        }
+        paint.strokeWidth = 5f; paint.color = Color.rgb(255, 60, 60); paint.alpha = 240
+        val d = w * 0.055f
+        canvas.drawLine(cx - d, cy - d, cx + d, cy + d, paint)
+        canvas.drawLine(cx + d, cy - d, cx - d, cy + d, paint)
+    }
+
+    private fun drawBurnIn(canvas: Canvas, w: Float, h: Float, sev: Float) {
+        // Ghost UI burned into the panel: status bar, keyboard rows, nav buttons, a pink-green tint.
+        paint.style = Paint.Style.FILL; paint.xfermode = null
+        paint.color = Color.rgb(255, 120, 180); paint.alpha = (18 + sev * 26).toInt()
+        canvas.drawRect(0f, 0f, w, h * 0.5f, paint)
+        paint.color = Color.rgb(90, 255, 170); paint.alpha = (14 + sev * 20).toInt()
+        canvas.drawRect(0f, h * 0.5f, w, h, paint)
+        paint.color = Color.WHITE; paint.alpha = (26 + sev * 44).toInt()
+        canvas.drawRect(0f, 0f, w, h * 0.035f, paint) // status bar ghost
+        for (row in 0..3) { // keyboard ghost
+            val y = h * (0.70f + row * 0.055f)
+            for (key in 0..9) {
+                val x = w * (0.03f + key * 0.097f)
+                canvas.drawRoundRect(RectF(x, y, x + w * 0.082f, y + h * 0.042f), 8f, 8f, paint)
+            }
+        }
+        canvas.drawRect(0f, h * 0.955f, w, h, paint) // nav bar ghost
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = Typeface.DEFAULT; textPaint.textSize = w * 0.04f
+        textPaint.color = Color.WHITE; textPaint.alpha = (40 + sev * 60).toInt()
+        canvas.drawText("◁   ○   ▢", w / 2f, h * 0.988f, textPaint)
+        textPaint.textAlign = Paint.Align.LEFT
     }
 
     private fun drawLines(canvas: Canvas, w: Float, h: Float, now: Long, sev: Float) {

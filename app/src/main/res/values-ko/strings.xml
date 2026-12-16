@@ -306,6 +306,47 @@
     <string name="as_broken_preset_s21">갤럭시 S21</string>
     <string name="as_broken_preset_wrecked">완전 박살</string>
     <string name="as_broken_level">깨짐 정도: %1$d%% (올릴수록 오류가 자주 뜸)</string>
+    <string name="as_broken_preset_brick">벽돌 (검은 화면)</string>
+    <string name="as_broken_effects">추가 고장 연출</string>
+    <string name="as_broken_fx_thermal">발열 (밝기 감소 + 경고)</string>
+    <string name="as_broken_fx_battery_drain">배터리 광탈</string>
+    <string name="as_broken_fx_no_charge">충전 안 됨</string>
+    <string name="as_broken_fx_camera_blur">카메라 초점 안 맞음</string>
+    <string name="as_broken_fx_speaker_crackle">스피커 찢어짐 (표시만)</string>
+    <string name="as_broken_fx_boot_loop">부팅 루프</string>
+    <string name="as_broken_fx_download_mode">다운로드 모드 화면</string>
+    <string name="as_broken_fx_recovery_mode">리커버리 화면</string>
+    <string name="as_broken_fx_spen_fingerprint">S펜·지문 안 먹음</string>
+    <string name="as_broken_fx_burn_in">잔상·번인</string>
+    <string name="broken_brick_hint">전원 버튼(메뉴)을 눌러보세요</string>
+    <string name="broken_boot_logo">SAMSUNG</string>
+    <string name="broken_boot_sub">Galaxy Note20 Ultra · 절망으로 구동 중</string>
+    <string name="broken_download_title">다운로드 중...</string>
+    <string name="broken_download_sub">타깃을 끄지 마세요</string>
+    <string name="broken_download_warn">⚠ 47%에서 영원히 멈춤</string>
+    <string-array name="broken_recovery_lines">
+        <item>Android Recovery</item>
+        <item>Reboot system now</item>
+        <item>Reboot to bootloader</item>
+        <item>Apply update from ADB</item>
+        <item>Wipe data/factory reset</item>
+        <item>Wipe cache partition</item>
+        <item>Mount /system</item>
+        <item>View recovery logs</item>
+        <item>Power off</item>
+    </string-array>
+    <string name="broken_thermal_title">🌡 기기 과열: %1$d°C</string>
+    <string name="broken_thermal_body">패널 보호를 위해 밝기를 낮췄습니다. 소용은 없습니다.</string>
+    <string name="broken_battery_title">🔋 배터리 부족: %1$d%%</string>
+    <string name="broken_battery_body">방금 전까지 87%였습니다. 어디로 갔는지는 아무도 모릅니다.</string>
+    <string name="broken_no_charge_title">⚡ 충전 안 됨</string>
+    <string name="broken_no_charge_body">꽂혀 있는데도 줄어듭니다. 늘 그렇듯 케이블 탓입니다.</string>
+    <string name="broken_camera_body">📷 초점 맞추는 중… 맞추는 중… 계속 맞추는 중…</string>
+    <string name="broken_speaker_body">🔊 스피커: 지지직-찌익 (표시만)</string>
+    <string name="broken_spen_title">✒ S펜 연결 안 됨 · 지문 인식 실패</string>
+    <string name="broken_spen_body">다시 시도하세요. 또요. 어제는 됐는데요.</string>
+    <string name="m_brick_it">벽돌로 만들기 (깨짐 모드)</string>
+    <string name="m_brick_revive">전원: 벽돌 되살리기</string>
     <string name="broken_fake_ok">확인</string>
     <string name="broken_fake_wait">대기</string>
     <string-array name="broken_fake_errors">

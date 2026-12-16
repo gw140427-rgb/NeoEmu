@@ -505,6 +505,47 @@
     <string name="as_broken_preset_s21">Galaxy S21</string>
     <string name="as_broken_preset_wrecked">Totally wrecked</string>
     <string name="as_broken_level">How broken: %1$d%% (more = errors more often)</string>
+    <string name="as_broken_preset_brick">Brick (black screen)</string>
+    <string name="as_broken_effects">Extra dying-phone effects</string>
+    <string name="as_broken_fx_thermal">Overheating (brightness drop + warning)</string>
+    <string name="as_broken_fx_battery_drain">Battery drain</string>
+    <string name="as_broken_fx_no_charge">Not charging</string>
+    <string name="as_broken_fx_camera_blur">Camera focus hunting</string>
+    <string name="as_broken_fx_speaker_crackle">Torn speaker (visual only)</string>
+    <string name="as_broken_fx_boot_loop">Boot loop</string>
+    <string name="as_broken_fx_download_mode">Download mode screen</string>
+    <string name="as_broken_fx_recovery_mode">Recovery screen</string>
+    <string name="as_broken_fx_spen_fingerprint">S Pen / fingerprint not working</string>
+    <string name="as_broken_fx_burn_in">Burn-in / afterimage</string>
+    <string name="broken_brick_hint">try the power button (menu)</string>
+    <string name="broken_boot_logo">SAMSUNG</string>
+    <string name="broken_boot_sub">Galaxy Note20 Ultra · powered by despair</string>
+    <string name="broken_download_title">Downloading...</string>
+    <string name="broken_download_sub">Do not turn off target</string>
+    <string name="broken_download_warn">⚠ stuck at 47% since forever</string>
+    <string-array name="broken_recovery_lines">
+        <item>Android Recovery</item>
+        <item>Reboot system now</item>
+        <item>Reboot to bootloader</item>
+        <item>Apply update from ADB</item>
+        <item>Wipe data/factory reset</item>
+        <item>Wipe cache partition</item>
+        <item>Mount /system</item>
+        <item>View recovery logs</item>
+        <item>Power off</item>
+    </string-array>
+    <string name="broken_thermal_title">🌡 Device overheating: %1$d°C</string>
+    <string name="broken_thermal_body">Brightness lowered to protect the panel. It is not helping.</string>
+    <string name="broken_battery_title">🔋 Battery low: %1$d%%</string>
+    <string name="broken_battery_body">It was 87% a minute ago. Nobody knows where it went.</string>
+    <string name="broken_no_charge_title">⚡ Not charging</string>
+    <string name="broken_no_charge_body">Plugged in. Losing charge anyway. Cable blamed, as usual.</string>
+    <string name="broken_camera_body">📷 focusing… focusing… still focusing…</string>
+    <string name="broken_speaker_body">🔊 speaker: bzzzt-krrrk (visual only)</string>
+    <string name="broken_spen_title">✒ S Pen disconnected · fingerprint failed</string>
+    <string name="broken_spen_body">Try again. And again. It worked yesterday.</string>
+    <string name="m_brick_it">Brick it (broken mode)</string>
+    <string name="m_brick_revive">Power: revive brick</string>
     <string name="broken_fake_ok">OK</string>
     <string name="broken_fake_wait">Wait</string>
     <string-array name="broken_fake_errors">
