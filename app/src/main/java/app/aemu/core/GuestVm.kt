@@ -872,6 +872,11 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
         // pre-1.0 firmware keeps its Java libraries in system/javalib and links its programs against /android: make both names
         // resolve first (a tree imported without them is repaired here), then look for the framework
         LegacyFirmware.ensureLayout(paths.root, ::log)
+        // NeoEmu read mode stage 3 (2026-12-16): if this machine kept its GSI image at readmode/system.img,
+        // materialise the missing TreeFixer/boot-essential files from it before the tree is judged and fixed
+        // up. No stored image is a no-op; any failure logs and the boot continues with the existing tree.
+        runCatching { app.aemu.importer.ReadModeBootPrep.prepare(paths.dir, paths.root, ::log) }
+            .onFailure { log("read mode: boot prep failed (${it.message}), continuing with the existing tree") }
         if (!File(paths.root, "system/framework").isDirectory) error("firmware tree missing: no system/framework (or system/javalib) in the imported tree")
         if (MmiBoot.frameworkless(paths.root))
             error("this firmware has no Android framework (system/framework/framework.jar) and no native MMI/FTM test program to run instead")
