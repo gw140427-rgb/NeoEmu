@@ -329,7 +329,7 @@ class BrokenScreenOverlayView(context: Context) : View(context) {
     private fun drawWrongColors(canvas: Canvas, w: Float, h: Float) {
         paint.style = Paint.Style.FILL
         // Inverted bands where the panel driver gives up; tint where difference blending is unavailable.
-        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.DIFFERENCE)
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.XOR)
         paint.color = Color.WHITE
         paint.alpha = 255
         val r = Random(glitchSeed)
