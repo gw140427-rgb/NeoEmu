@@ -23,7 +23,8 @@ class ReadModeTree private constructor(
         runCatching { channel?.close() }
     }
 
-    sealed interface Backend {
+    // Not sealed: unit tests in another module implement this with fakes.
+    interface Backend {
         fun lookup(path: String): Entry?
         fun list(path: String): List<String>
         fun copy(path: String, out: OutputStream): Boolean
