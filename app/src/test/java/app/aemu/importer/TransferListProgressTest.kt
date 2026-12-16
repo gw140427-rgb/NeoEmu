@@ -16,7 +16,7 @@ class TransferListProgressTest {
     @Test fun progressReportsBlocksWritten() {
         val blocks = 3000 // > one 1024-block chunk, so progress fires more than once
         val data = ByteArray(blocks * 4096) { 1 }
-        val out = File.createTempFile("tl", ".raw")
+        val out = File.createTempFile("tlx", ".raw")
         try {
             val seen = ArrayList<Pair<Long, Long>>()
             TransferList.build(list(blocks), ByteArrayInputStream(data), out,
@@ -33,7 +33,7 @@ class TransferListProgressTest {
         // 4 blocks: data, zero, data, zero - written through the zero-run scan
         val data = ByteArray(4 * 4096)
         data[0] = 7; data[2 * 4096] = 9
-        val out = File.createTempFile("tl", ".raw")
+        val out = File.createTempFile("tlx", ".raw")
         try {
             TransferList.build(list(4), ByteArrayInputStream(data), out)
             val raw = out.readBytes()
@@ -48,7 +48,7 @@ class TransferListProgressTest {
     @Test fun cancelStopsTheBuild() {
         val blocks = 5000
         val data = ByteArray(blocks * 4096) { 1 }
-        val out = File.createTempFile("tl", ".raw")
+        val out = File.createTempFile("tlx", ".raw")
         try {
             var calls = 0
             try {
@@ -62,7 +62,7 @@ class TransferListProgressTest {
     }
 
     @Test fun unknownCommandAndStaleBytesAreRejected() {
-        val out = File.createTempFile("tl", ".raw")
+        val out = File.createTempFile("tlx", ".raw")
         try {
             out.writeBytes(ByteArray(8192) { 5 })
             // zero range over a stale file: old bytes must not survive
