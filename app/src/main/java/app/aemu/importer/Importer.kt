@@ -177,6 +177,7 @@ class Importer(
                 val looseBase = s.name.replace('\\', '/').substringAfterLast('/')
                 if (TransferList.isDataName(looseBase) || looseBase.endsWith(".transfer.list", true)) { otaFiles.add(s); continue }
                 onProgress(lt(R.string.imp_opening, if (kept.size > 1) "${s.name} (${n + 1}/${kept.size})" else s.name), 0f)
+                log("import: opening ${s.name}")
                 // a "_b" image that was picked is read under the name the matchers know (system_b.img -> system.img)
                 readSource(s, plan?.canonical?.get(iv.index.toString()) ?: s.name)
             }
@@ -965,7 +966,10 @@ class Importer(
         val inner = base.replace(Regex("(?i)\\.(tgz|tbz2?|txz)$"), ".tar")
             .replace(Regex("(?i)\\.(tlz|tzst)$"), ".tar").let { ImageCodecs.stripSuffix(it) }.ifEmpty { "payload" }
         onProgress(lt(R.string.imp_unpacking, base), -1f)
+        log("import: unpacking $base")
+        val started = System.currentTimeMillis()
         val f = decoded.use { spill(it, inner, progressLabel = base) }
+        log("import: unpacked $base -> ${f.length() shr 20} MB in ${(System.currentTimeMillis() - started) / 1000}s")
         try {
             if (f.length() < 2) throw LocalizedIOException("compressed file is empty: $name", R.string.imp_compressed_file_is_empty, name)
             FileChannel.open(f.toPath(), StandardOpenOption.READ).use { c -> handle(ChannelSource(c), c, inner, depth + 1) }
