@@ -27,6 +27,19 @@ class ReadModeTree private constructor(
         fun lookup(path: String): Entry?
         fun list(path: String): List<String>
         fun copy(path: String, out: OutputStream): Boolean
+
+        /** Every entry of the image; the real backends override with their readers' own walk. */
+        fun walk(visitor: (String, Entry) -> Unit) {
+            fun rec(dir: String) {
+                for (name in list(dir)) {
+                    val path = if (dir.isEmpty()) name else "$dir/$name"
+                    val e = lookup(path) ?: continue
+                    visitor(path, e)
+                    if (e.isDir) rec(path)
+                }
+            }
+            rec("")
+        }
     }
 
     data class Entry(val path: String, val isDir: Boolean, val isLink: Boolean, val size: Long, val mode: Int, val linkTarget: String? = null)
@@ -41,6 +54,9 @@ class ReadModeTree private constructor(
     fun lookup(path: String): Entry? = backend.lookup(clean(path))
 
     fun list(path: String): List<String> = backend.list(clean(path))
+
+    /** Every entry of the image, paths relative to the image root. */
+    fun walk(visitor: (String, Entry) -> Unit) = backend.walk(visitor)
 
     /** Stream a file's bytes from the image without writing anything to disk. */
     fun copyTo(path: String, out: OutputStream): Boolean = backend.copy(clean(path), out)
@@ -106,6 +122,10 @@ class ReadModeTree private constructor(
             if (!n.isFile) return false
             r.copy(n, out); return true
         }
+        override fun walk(visitor: (String, Entry) -> Unit) = r.walk { path, n ->
+            visitor(path, Entry(path, n.isDir, n.isLink, n.size, n.mode,
+                if (n.isLink) runCatching { r.linkTarget(n) }.getOrNull() else null))
+        }
     }
 
     private class ErofsBackend(private val r: ErofsReader) : Backend {
@@ -124,6 +144,9 @@ class ReadModeTree private constructor(
             val n = r.lookup(path) ?: return false
             if (n.type != 1) return false
             r.copy(n, out); return true
+        }
+        override fun walk(visitor: (String, Entry) -> Unit) = r.walk { path, n ->
+            visitor(path, Entry(path, n.type == 3, n.type == 2, n.size, n.mode, n.target.ifEmpty { null }))
         }
     }
 }

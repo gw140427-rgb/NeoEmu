@@ -128,6 +128,16 @@ class Importer(
     private var vendorRamdisk: List<BootImage.CpioEntry>? = null
     @Volatile var cancelled = false
     /**
+     * NeoEmu read mode, middle way (2026-12-16): set by the caller only after a single GSI image was
+     * stored and verified (LibraryModel), before [importAll]. The system image then extracts only
+     * the boot-essential set ([ReadModeSparse.isEssential]); the rest stays in the kept image and is
+     * pulled on demand, with a full-extraction fallback if the sparse tree does not boot. The layout
+     * capture is skipped too: an incomplete tree cannot rebuild the image for a block OTA anyway.
+     */
+    @Volatile var sparseSystem = false
+    private var sparseSkippedFiles = 0
+    private var sparseSkippedBytes = 0L
+    /**
      * Asked which image to take when an archive (zip, 7z, rar, tar, cpio) holds several of one partition (system_a.img, system_b.img, system.tar, a system/ folder).
      * Null (no screen to ask on): the first option is taken, the one in slot "a" or without a slot.
      */
@@ -222,6 +232,8 @@ class Importer(
         ImageStore.save(ctx, img.copy(sizeBytes = ImageStore.du(paths.dir)))
         onProgress(lt(R.string.import_ready), 1f)
         log("import: $files files, ${bytes shr 20} MB")
+        if (sparseSystem) log("read mode: sparse import extracted the boot-essential set only, " +
+            "$sparseSkippedFiles file(s) (${sparseSkippedBytes shr 20} MB) stay in readmode/system.img")
         return ImageStore.get(ctx, id)!!
     }
 
@@ -3696,7 +3708,7 @@ class Importer(
         // a system-as-root partition too: its top level is the guest root, which the layout's prefix says
         val layoutPartition = SystemLayout.partitionOf(mount)
         // (fast import: no capture, and with it no SHA-1 of every file - see [fast])
-        val cap = if (ImportBookkeeping.recordsLayout(fast, mount) && layoutPartition != null)
+        val cap = if (!sparseSystem && ImportBookkeeping.recordsLayout(fast, mount) && layoutPartition != null)
             SystemLayout.Capture(fs, src, SystemLayout.prefixOf(mount, asRoot)) else null
         val fileTasks = ArrayList<Pair<String, Ext4Reader.Node>>()
         fs.walk { path, node ->
@@ -3708,7 +3720,9 @@ class Importer(
             when {
                 node.isDir -> { f.mkdirs(); cap?.dir(path, node.perm) }
                 node.isLink -> { val t = fs.linkTarget(node); symlinks.add(t to "/$rel"); cap?.link(path, t) }
-                node.isFile -> fileTasks.add(path to node)
+                node.isFile -> if (sparseSystem && mount == "system" && !ReadModeSparse.isEssential(rel)) {
+                    sparseSkippedFiles++; sparseSkippedBytes += node.size
+                } else fileTasks.add(path to node)
             }
             if (++n % 4 == 0) progressTimed(lt(R.string.ota_detail_with_name, mount, path.substringAfterLast('/')), -1f)
         }
@@ -4071,7 +4085,9 @@ class Importer(
                         throw IOException("EROFS symlink escapes guest root: $rel")
                     symlinks.add(node.target to "/$rel")
                 }
-                1 -> fileTasks.add(path to node)
+                1 -> if (sparseSystem && mount == "system" && !ReadModeSparse.isEssential(rel)) {
+                    sparseSkippedFiles++; sparseSkippedBytes += node.size
+                } else fileTasks.add(path to node)
             }
             if (++n % 4 == 0) progressTimed("$mount: ${path.substringAfterLast('/')}", -1f)
         }

@@ -875,6 +875,9 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
         // NeoEmu read mode stage 3 (2026-12-16): if this machine kept its GSI image at readmode/system.img,
         // materialise the missing TreeFixer/boot-essential files from it before the tree is judged and fixed
         // up. No stored image is a no-op; any failure logs and the boot continues with the existing tree.
+        // middle way: a sparse tree that never completed a boot falls back to full extraction first
+        runCatching { app.aemu.importer.ReadModeSparse.beforeBoot(paths.dir, paths.root, ::log) }
+            .onFailure { log("read mode: sparse fallback failed (${it.message}), continuing with the existing tree") }
         runCatching { app.aemu.importer.ReadModeBootPrep.prepare(paths.dir, paths.root, ::log) }
             .onFailure { log("read mode: boot prep failed (${it.message}), continuing with the existing tree") }
         if (!File(paths.root, "system/framework").isDirectory) error("firmware tree missing: no system/framework (or system/javalib) in the imported tree")
@@ -3220,6 +3223,8 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
         if (!recoveryMode && !lowPowerBoot) noteBoot.reported(SystemClock.elapsedRealtime())
         bootDoneAt = System.currentTimeMillis()
         everBooted = true
+        // a completed boot proves a sparse read-mode tree; disarm its full-extraction fallback
+        runCatching { app.aemu.importer.ReadModeSparse.markBooted(paths.dir) }
         log("★ $why in ${(bootDoneAt - bootAt) / 1000} s (UI not verified)")
         applyTrebleSpoof()
         setState(State.RUNNING)

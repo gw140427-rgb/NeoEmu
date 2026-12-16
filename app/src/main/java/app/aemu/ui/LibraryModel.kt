@@ -131,6 +131,9 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
                             ?: throw java.io.IOException("read mode: no readable build.prop in image")
                         storedImage = dest
                         storedProps = props
+                        // middle way: extract only the boot-essential set; the rest stays in the kept
+                        // image (on-demand materialisation, full-extraction fallback if it won't boot)
+                        imp.sparseSystem = true
                         log.add("read mode: stored ${names[0]} as system.img (${dest.length() shr 20} MB), " +
                             app.aemu.importer.ReadModeImport.describe(props))
                         _import.value = _import.value.copy(log = log.takeLast(50))
@@ -159,7 +162,8 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
                         if (!stored.renameTo(target)) { stored.copyTo(target, overwrite = true); stored.delete() }
                         java.io.File(dir, "meta.properties").writeText(
                             storedProps.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}=${it.value}" } + "\n")
-                        log.add("read mode: image kept at readmode/system.img")
+                        app.aemu.importer.ReadModeSparse.markImported(VmPaths(ctx, raw.id).dir)
+                        log.add("read mode: image kept at readmode/system.img, sparse tree (essential set only)")
                     }.onFailure { log.add("read mode: keeping the image failed (${it.message}), machine is unaffected") }
                     stored.parentFile?.deleteRecursively()
                     storedImage = null
