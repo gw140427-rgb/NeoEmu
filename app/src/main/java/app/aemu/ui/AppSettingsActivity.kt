@@ -53,6 +53,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -306,6 +307,49 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
                     }
                     Toggle(stringResource(R.string.as_cutout_barrier), stringResource(R.string.as_cutout_barrier_sub), hostUi.cutoutBarrier) {
                         hostUi = hostUi.copy(cutoutBarrier = it); AppPrefs.setHostUiOptions(ctx, hostUi)
+                    }
+                    // NeoEmu broken-screen mode (2026-12-16): display-only overlay over the guest picture —
+                    // green/pink lines, cracks, ink, flicker, fake error popups, ghost touches, glitch bursts.
+                    // Guest execution and real input are untouched; applies when a VM window is (re)opened.
+                    Toggle(stringResource(R.string.as_broken_screen), stringResource(R.string.as_broken_screen_sub), hostUi.brokenScreen) {
+                        hostUi = hostUi.copy(brokenScreen = it); AppPrefs.setHostUiOptions(ctx, hostUi)
+                    }
+                    if (hostUi.brokenScreen) {
+                        val presets = listOf(
+                            BrokenScreenPreset.NOTE20_ULTRA to R.string.as_broken_preset_note20_ultra,
+                            BrokenScreenPreset.S20 to R.string.as_broken_preset_s20,
+                            BrokenScreenPreset.S21 to R.string.as_broken_preset_s21,
+                            BrokenScreenPreset.WRECKED to R.string.as_broken_preset_wrecked,
+                        )
+                        for ((preset, label) in presets) {
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
+                                    hostUi = hostUi.copy(brokenScreenPreset = preset.id); AppPrefs.setHostUiOptions(ctx, hostUi)
+                                }.padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = BrokenScreenPreset.of(hostUi.brokenScreenPreset) == preset,
+                                    onClick = null,
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                )
+                                Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                        Text(
+                            stringResource(R.string.as_broken_level, hostUi.brokenScreenLevel),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+                        )
+                        Slider(
+                            value = hostUi.brokenScreenLevel.toFloat(),
+                            onValueChange = {
+                                hostUi = hostUi.copy(brokenScreenLevel = it.toInt().coerceIn(0, 100))
+                                AppPrefs.setHostUiOptions(ctx, hostUi)
+                            },
+                            valueRange = 0f..100f,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                     }
                     // the navigation bar style is now part of the VM screen theme (Original, Sunset, 2.x-5.x eras, own themes)
                     VmThemeRow()

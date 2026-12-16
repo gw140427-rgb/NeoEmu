@@ -97,14 +97,24 @@ object AppPrefs {
     fun prefs(ctx: Context) = sp(ctx)
 
     /** [holoNavbar] (Super Plus): the Android 4.x Holo bar - curved back arrow, Holo-blue press glow; implies the flat black bar of [sunsetNavbar]. */
+    /**
+     * [brokenScreen] (NeoEmu 2026-12-16): broken-screen mode, a display-only overlay (green/pink lines, cracks,
+     * ink, flicker, fake error popups, ghost touches) drawn over the guest picture. [brokenScreenPreset] is a
+     * BrokenScreenPreset id, [brokenScreenLevel] 0..100 scales how broken it looks and how often the fake
+     * popups/ghost touches/glitches happen. Guest execution and input are never touched.
+     */
     data class HostUiOptions(val cutoutBarrier: Boolean = false, val sunsetNavbar: Boolean = true,
-        val tabletNavbarRotation: Boolean = true, val holoNavbar: Boolean = false)
+        val tabletNavbarRotation: Boolean = true, val holoNavbar: Boolean = false,
+        val brokenScreen: Boolean = false, val brokenScreenPreset: String = "note20_ultra",
+        val brokenScreenLevel: Int = 60)
     // The VM runs in another process: read an atomic file on resume, not cached SharedPreferences.
     fun hostUiOptions(ctx: Context): HostUiOptions = runCatching {
         val file = android.util.AtomicFile(java.io.File(ctx.filesDir, "host-ui.json"))
         val json = org.json.JSONObject(file.openRead().bufferedReader().use { it.readText() })
         HostUiOptions(json.optBoolean("cutoutBarrier", false), json.optBoolean("sunsetNavbar", true),
-            json.optBoolean("tabletNavbarRotation", true), json.optBoolean("holoNavbar", false))
+            json.optBoolean("tabletNavbarRotation", true), json.optBoolean("holoNavbar", false),
+            json.optBoolean("brokenScreen", false), json.optString("brokenScreenPreset", "note20_ultra"),
+            json.optInt("brokenScreenLevel", 60).coerceIn(0, 100))
     }.getOrDefault(HostUiOptions())
 
     fun setHostUiOptions(ctx: Context, options: HostUiOptions) {
@@ -113,6 +123,8 @@ object AppPrefs {
         try {
             stream.write(org.json.JSONObject().put("cutoutBarrier", options.cutoutBarrier)
                 .put("sunsetNavbar", options.sunsetNavbar).put("tabletNavbarRotation", options.tabletNavbarRotation).put("holoNavbar", options.holoNavbar)
+                .put("brokenScreen", options.brokenScreen).put("brokenScreenPreset", options.brokenScreenPreset)
+                .put("brokenScreenLevel", options.brokenScreenLevel.coerceIn(0, 100))
                 .toString().toByteArray(Charsets.UTF_8))
             file.finishWrite(stream)
         } catch (error: Throwable) { file.failWrite(stream); throw error }

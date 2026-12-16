@@ -299,6 +299,25 @@
     <string name="vs_host_resolution_sub">VM을 완전히 재시작한 후 호스트 디스플레이의 실제 크기와 밀도를 사용합니다. 에뮬레이터 컨트롤은 게스트 위에 겹쳐 표시됩니다. 컷아웃 차단 설정은 앱 설정에 있습니다. 해상도가 높으면 RAM과 렌더링 시간이 더 필요합니다. 기존 2.x 엔진은 고정 해상도를 유지합니다.</string>
     <string name="as_cutout_barrier">VM 화면 컷아웃 차단</string>
     <string name="as_cutout_barrier_sub">VM 화면이 노치나 카메라 컷아웃을 가리지 않도록 합니다. 끄면 그 뒤까지 전체 화면으로 표시됩니다. VM을 다시 열 때 적용됩니다.</string>
+    <string name="as_broken_screen">화면 깨짐 모드</string>
+    <string name="as_broken_screen_sub">게스트 화면 위에 초록·분홍줄, 금, 먹물, 깜빡임, 가짜 오류 팝업, 고스트터치를 겹쳐 옛날 깨진 폰처럼 보여줍니다. 표시 전용이라 게스트와 실제 터치는 건드리지 않습니다. VM을 다시 열 때 적용됩니다.</string>
+    <string name="as_broken_preset_note20_ultra">갤럭시 노트20 울트라 (초록줄)</string>
+    <string name="as_broken_preset_s20">갤럭시 S20</string>
+    <string name="as_broken_preset_s21">갤럭시 S21</string>
+    <string name="as_broken_preset_wrecked">완전 박살</string>
+    <string name="as_broken_level">깨짐 정도: %1$d%% (올릴수록 오류가 자주 뜸)</string>
+    <string name="broken_fake_ok">확인</string>
+    <string name="broken_fake_wait">대기</string>
+    <string-array name="broken_fake_errors">
+        <item>시스템 UI가 응답하지 않습니다|종료하시겠습니까?\n(어차피 다시 뜹니다. 항상 다시 떠요.)</item>
+        <item>디스플레이 드라이버 중지됨|패널이 포기했습니다.\n초록줄은 덤입니다.</item>
+        <item>터치 입력 오류|고스트터치가 감지됐습니다.\n아무도 화면을 만지지 않았는데요. 아마도요.</item>
+        <item>com.android.systemui 중지됨|또요.\n오늘만 세 번째입니다.</item>
+        <item>화면 깜빡임 경고|밝기가 이제 제멋대로입니다.</item>
+        <item>패널 온도 높음|화면이 뜨겁습니다.\n줄은 사라지지 않습니다.</item>
+        <item>알 수 없는 오류|뭔가 잘못됐습니다.\n뭔지는 아무도 모릅니다. 확인을 눌러 모른 척하세요.</item>
+        <item>소프트웨어 업데이트 완료|새 초록줄이 성공적으로 설치됐습니다.</item>
+    </string-array>
     <string name="as_navbar_style">탐색 바 스타일</string>
     <string name="as_navbar_original">기본</string>
     <string name="as_navbar_sunset">선셋</string>

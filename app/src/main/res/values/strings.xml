@@ -498,6 +498,25 @@
     <string name="vs_scale_1x_sub" tools:ignore="MissingTranslation">Display the VM at its configured pixel size (1:1 physical pixels) without stretching, shrinking only if the window is smaller. Ignored while a device skin is active.</string>
     <string name="as_cutout_barrier">Cutout barrier for VM screen</string>
     <string name="as_cutout_barrier_sub">Keep the VM screen clear of the notch or camera cutout. Off allows fullscreen behind it. Applies when reopening a VM.</string>
+    <string name="as_broken_screen">Broken screen mode</string>
+    <string name="as_broken_screen_sub">Green/pink lines, cracks, ink, flicker, fake error popups and ghost touches over the guest screen, like a dying old phone. Display only: the guest and your touches are untouched. Applies when reopening a VM.</string>
+    <string name="as_broken_preset_note20_ultra">Galaxy Note20 Ultra (green lines)</string>
+    <string name="as_broken_preset_s20">Galaxy S20</string>
+    <string name="as_broken_preset_s21">Galaxy S21</string>
+    <string name="as_broken_preset_wrecked">Totally wrecked</string>
+    <string name="as_broken_level">How broken: %1$d%% (more = errors more often)</string>
+    <string name="broken_fake_ok">OK</string>
+    <string name="broken_fake_wait">Wait</string>
+    <string-array name="broken_fake_errors">
+        <item>System UI isn\'t responding|Do you want to close it?\n(It will come back. It always comes back.)</item>
+        <item>Display driver stopped|The panel has given up.\nGreen line included at no extra cost.</item>
+        <item>Touch input error|Ghost touches detected.\nNobody is touching the screen. Probably.</item>
+        <item>com.android.systemui stopped|Again.\nThis is the third time today.</item>
+        <item>Screen flicker warning|Brightness is doing its own thing now.</item>
+        <item>Panel temperature high|The display is hot.\nThe lines are not going away.</item>
+        <item>Unknown error|Something went wrong.\nNobody knows what. Tap OK to pretend.</item>
+        <item>Software update complete|New green line installed successfully.</item>
+    </string-array>
     <string name="as_navbar_style">Navbar style</string>
     <string name="as_navbar_original">Original</string>
     <string name="as_navbar_sunset">Sunset</string>
