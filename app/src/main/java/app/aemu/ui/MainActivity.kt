@@ -910,6 +910,7 @@ private fun ImportCard(s: ImportState, onCancel: () -> Unit, onDismiss: () -> Un
                     Text(s.details.ifEmpty { s.file }, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     // which kind of import this is: the "빠른 임포트" switch in the app settings decided it (AppSettingsActivity)
                     if (s.fast) Text(stringResource(R.string.import_fast_badge), style = MaterialTheme.typography.labelSmall)
+                    if (s.readMode) Text(stringResource(R.string.import_readmode_badge), style = MaterialTheme.typography.labelSmall)
                 }
             }
             Spacer(Modifier.height(12.dp))

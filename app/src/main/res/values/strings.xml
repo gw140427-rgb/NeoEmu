@@ -29,6 +29,11 @@
     <string name="import_fast_title">Fast import</string>
     <string name="import_fast_desc">Skips the per-file SHA-1 and the partition layout a later block OTA would need. The firmware still boots; a block OTA on this machine is refused instead.</string>
     <string name="import_fast_badge">Fast import</string>
+    <string name="import_readmode_title">Read mode (GSI)</string>
+    <string name="import_readmode_desc">For a single GSI image (.img / .img.xz): keep the image as one file in the machine folder and read its build.prop in place. If that fails, the import falls back to the existing way. Uses extra space for the stored image.</string>
+    <string name="import_readmode_badge">Read mode</string>
+    <string name="import_readmode_storing">Storing image for read mode… %1$s MB</string>
+    <string name="import_readmode_fallback">Read mode failed, importing the existing way</string>
     <string name="import_log_show">Import log</string>
     <string name="import_log_copy">Copy log</string>
     <string name="import_log_copied">Log copied</string>

@@ -13,7 +13,15 @@ import java.io.OutputStream
  * overlay directory only when something needs a real host file (TreeFixer patches, ELF loading).
  * The existing import path is untouched; nothing calls this yet.
  */
-class ReadModeTree private constructor(private val backend: Backend) {
+class ReadModeTree private constructor(
+    private val backend: Backend,
+    private val channel: java.nio.channels.FileChannel? = null,
+) : java.io.Closeable {
+
+    /** Releases the image file channel [open] took; the tree must not be used afterwards. */
+    override fun close() {
+        runCatching { channel?.close() }
+    }
 
     sealed interface Backend {
         fun lookup(path: String): Entry?
@@ -75,8 +83,8 @@ class ReadModeTree private constructor(private val backend: Backend) {
         fun open(image: File): ReadModeTree? {
             val ch = java.io.RandomAccessFile(image, "r").channel
             val src = ChannelSource(ch)
-            if (Ext4Reader.probe(src)) return ReadModeTree(Ext4Backend(Ext4Reader(src)))
-            if (runCatching { ErofsReader(src) }.isSuccess) return ReadModeTree(ErofsBackend(ErofsReader(src)))
+            if (Ext4Reader.probe(src)) return ReadModeTree(Ext4Backend(Ext4Reader(src)), ch)
+            if (runCatching { ErofsReader(src) }.isSuccess) return ReadModeTree(ErofsBackend(ErofsReader(src)), ch)
             ch.close()
             return null
         }

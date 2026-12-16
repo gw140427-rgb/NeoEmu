@@ -195,6 +195,14 @@ object AppPrefs {
     fun fastImport(ctx: Context): Boolean = sp(ctx).getBoolean("fast_import", false)
     fun setFastImport(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("fast_import", v).apply()
 
+    /**
+     * NeoEmu read mode (2026-12-16): when on, a single GSI image (.img / .img.xz) is kept as one file in the
+     * machine's folder and its build.prop is read in place (ReadModeImport); if that verification fails the
+     * import falls back to the existing extraction of the original file. Off by default.
+     */
+    fun readModeImport(ctx: Context): Boolean = sp(ctx).getBoolean("read_mode_import", false)
+    fun setReadModeImport(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("read_mode_import", v).apply()
+
     fun lastUpdateCheck(ctx: Context): Long = sp(ctx).getLong("last_update_check", 0L)
     fun setLastUpdateCheck(ctx: Context, v: Long) = sp(ctx).edit().putLong("last_update_check", v).apply()
 

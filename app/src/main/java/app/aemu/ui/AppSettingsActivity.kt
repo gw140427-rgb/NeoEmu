@@ -135,6 +135,7 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
     var builtinBrowser by remember { mutableStateOf(AppPrefs.builtinBrowser(ctx)) }
     var newHome by remember { mutableStateOf(AppPrefs.newHome(ctx)) }
     var fastImport by remember { mutableStateOf(AppPrefs.fastImport(ctx)) }
+    var readModeImport by remember { mutableStateOf(AppPrefs.readModeImport(ctx)) }
     var importCacheBytes by remember { mutableStateOf(-1L) }
     var lastLogDialog by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -235,6 +236,12 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
                     Toggle(stringResource(R.string.import_fast_title), stringResource(R.string.import_fast_desc), fastImport) {
                         fastImport = it
                         AppPrefs.setFastImport(ctx, it)
+                    }
+                    // NeoEmu read mode (2026-12-16): single GSI img/img.xz kept as an image, build.prop read in
+                    // place, existing import as the fallback (LibraryModel / ReadModeImport).
+                    Toggle(stringResource(R.string.import_readmode_title), stringResource(R.string.import_readmode_desc), readModeImport) {
+                        readModeImport = it
+                        AppPrefs.setReadModeImport(ctx, it)
                     }
                     Row_(
                         Icons.Rounded.List,

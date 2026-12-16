@@ -28,6 +28,11 @@
     <string name="import_fast_title">빠른 임포트</string>
     <string name="import_fast_desc">파일마다 SHA-1을 계산하고 나중의 블록 OTA용 파티션 레이아웃을 기록하는 단계를 건너뜁니다. 펌웨어는 그대로 부팅되고, 이 기기에 블록 OTA를 적용하는 것만 거부됩니다.</string>
     <string name="import_fast_badge">빠른 임포트</string>
+    <string name="import_readmode_title">읽기 모드 (GSI)</string>
+    <string name="import_readmode_desc">GSI 이미지 하나(.img / .img.xz)를 고르면 이미지를 파일 하나로 기기 폴더에 보관하고 build.prop을 그 자리에서 읽습니다. 실패하면 기존 임포트 방식으로 돌아갑니다. 보관 이미지만큼 공간을 더 씁니다.</string>
+    <string name="import_readmode_badge">읽기 모드</string>
+    <string name="import_readmode_storing">읽기 모드용 이미지 보관 중… %1$s MB</string>
+    <string name="import_readmode_fallback">읽기 모드 실패, 기존 방식으로 임포트합니다</string>
     <string name="import_log_show">임포트 로그</string>
     <string name="import_log_copy">로그 복사</string>
     <string name="import_log_copied">로그를 복사했어요</string>
