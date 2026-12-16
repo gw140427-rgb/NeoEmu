@@ -13,7 +13,7 @@ interface RandomSource {
     fun read(pos: Long, dst: ByteBuffer)
 }
 
-class ChannelSource(private val ch: SeekableByteChannel, private val base: Long = 0, override val size: Long = ch.size() - base) : RandomSource {
+class ChannelSource(private val ch: SeekableByteChannel, private val base: Long = 0, override val size: Long = maxOf(0L, ch.size() - base)) : RandomSource {
     override fun read(pos: Long, dst: ByteBuffer) {
         var p = pos
         // NeoEmu (2026-12-15): every caller hands in a FileChannel, whose positional read is thread-safe and does not
@@ -113,7 +113,8 @@ class Ext4Reader(private val src: RandomSource, private val checkCancelled: () -
         return bb
     }
 
-    private val inodeTableCache = HashMap<Int, Long>()
+    // concurrent: parallel extraction threads share one reader
+    private val inodeTableCache = java.util.concurrent.ConcurrentHashMap<Int, Long>()
 
     private fun inodeTable(group: Int): Long = inodeTableCache.getOrPut(group) {
         val gdtBlock = firstDataBlock + 1
@@ -219,7 +220,8 @@ class Ext4Reader(private val src: RandomSource, private val checkCancelled: () -
             out.write(n.block, 0, minOf(n.size, 60).toInt())
             return
         }
-        val ex = extents(n).sortedBy { it[0] }
+        val rawEx = extents(n)
+        val ex = if (rawEx.zipWithNext().all { (a, b) -> a[0] <= b[0] }) rawEx else rawEx.sortedBy { it[0] }
         var pos = 0L
         // one chunk buffer per extracting thread, kept across files: a fresh 1 MiB array per file of a firmware
         // (tens of thousands of them) is pure GC churn on a phone

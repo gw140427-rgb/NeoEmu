@@ -93,6 +93,8 @@ class Importer(
     private val COPY_BUFFER = 1 shl 18
     /** Numbers the temp folders of [spill]: two threads may unpack at the same time and the clock alone is not unique. */
     private val spillSerial = java.util.concurrent.atomic.AtomicLong()
+    /** One 1 MiB copy buffer per unpacking thread, reused across spills instead of allocated per member. */
+    private val spillBuffer = ThreadLocal.withInitial { ByteArray(1 shl 20) }
     /** How much has to be written before the free space is asked for again (one statvfs per 16 MiB instead of per chunk). */
     private val SPACE_CHECK = 16L shl 20
     private val tmp = File(ctx.cacheDir, "import").apply { mkdirs() }
@@ -253,13 +255,18 @@ class Importer(
     private fun readSource(s: Source, name: String) {
         val pfd = openSource(s.uri) ?: throw LocalizedIOException("file failed to open", R.string.imp_file_failed_to_open)
         pfd.use {
-            val ch = FileInputStream(pfd.fileDescriptor).channel
-            val seekable = runCatching { ch.position(0); ch.size() > 0 }.getOrDefault(false)
-            if (seekable) handle(ChannelSource(ch), ch, name, 0)
-            else {
-                val t = spill(FileInputStream(pfd.fileDescriptor), "whole", pfd.statSize, name)
-                FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c -> handle(ChannelSource(c), c, name, 0) }
-                t.delete()
+            // NeoEmu (2026-12-16): the FileInputStream owning the descriptor was never closed (a leaked fd per
+            // picked file), and the spilled copy's folder was left behind. Both are closed/deleted here now.
+            FileInputStream(pfd.fileDescriptor).use { fis ->
+                val ch = fis.channel
+                val seekable = runCatching { ch.position(0); ch.size() > 0 }.getOrDefault(false)
+                if (seekable) handle(ChannelSource(ch), ch, name, 0)
+                else {
+                    val t = spill(fis, "whole", pfd.statSize, name)
+                    try {
+                        FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c -> handle(ChannelSource(c), c, name, 0) }
+                    } finally { deleteTree(t.parentFile ?: t) }
+                }
             }
         }
     }
@@ -280,9 +287,11 @@ class Importer(
             override fun head(m: Member, n: Int): ByteArray =
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(open(m)).use { readUpTo(it, n) }
             override fun <T> source(m: Member, block: (RandomSource) -> T): T = open(m).use { pfd ->
-                val ch = FileInputStream(pfd.fileDescriptor).channel
-                if (runCatching { ch.position(0); ch.size() > 0 }.getOrDefault(false)) block(ChannelSource(ch))
-                else withSpilledSource(FileInputStream(pfd.fileDescriptor), m.name, block)
+                FileInputStream(pfd.fileDescriptor).use { fis ->
+                    val ch = fis.channel
+                    if (runCatching { ch.position(0); ch.size() > 0 }.getOrDefault(false)) block(ChannelSource(ch))
+                    else withSpilledSource(fis, m.name, block)
+                }
             }
             override fun <T> stream(m: Member, block: (InputStream) -> T): T =
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(open(m)).use(block)
@@ -916,7 +925,7 @@ class Importer(
     private fun spillPreservingName(i: InputStream, name: String, total: Long = -1): File {
         val safe = name.substringAfterLast('/').replace('\\', '_')
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
-            .ifEmpty { "entry" }
+            .let { if (it.isEmpty() || it == "." || it == "..") "entry" else it }
         val dir = File(tmp, "entries-${System.nanoTime()}").apply { mkdirs() }
         val f = File(dir, safe)
         if (i is ExtractedEntry && i.moveTo(f)) return f
@@ -1449,6 +1458,8 @@ class Importer(
     private fun streamOf(src: RandomSource): InputStream = ImportIo.stream(src)
 
     private fun readAllFrom(src: RandomSource): ByteArray {
+        // a multi-GB image here used to overflow toInt() into a negative/garbage allocation
+        if (src.size > (256L shl 20)) throw IOException("image too large to read whole: ${src.size shr 20} MB")
         val b = ByteBuffer.allocate(src.size.toInt()); src.read(0, b); return b.array()
     }
 
@@ -1484,6 +1495,66 @@ class Importer(
 
     /** Set while [importZipEntries] runs: the archive's members that are being decoded on worker threads. */
     private var prefetching: Prefetch? = null
+
+    /** Set while [importTarStream] runs on a seekable tar: its `.lz4` partition images being decoded ahead. */
+    private var tarPrefetching: Prefetch? = null
+
+    /**
+     * NeoEmu (2026-12-16): a Samsung AP tar holds system/vendor/product/odm as separate `.img.lz4` members, and the
+     * tar loop used to decode one, extract it into the tree, then decode the next - the lz4 decode of every
+     * partition sat on the critical path in turn. When the tar itself is seekable ([under]: the file picked, or a
+     * zip entry already spilled once), its headers are scanned by seeking over the member data (no bytes pumped),
+     * and the big `.lz4` partition images are decoded on worker threads while the loop extracts the first one.
+     * Same disk bound as the zip decode-ahead: at most [PREFETCH_MAX] members, two workers unless space is roomy.
+     * A member the choice planner skipped, a duplicate name, or a partition tar (files, not images) is left alone.
+     */
+    private fun startTarPrefetch(under: RandomSource, plan: ArchivePlan?): Prefetch? {
+        if (cancelled) return null
+        data class Job(val key: String, val plain: String, val offset: Long, val size: Long)
+        val jobs = ArrayList<Job>()
+        val seen = HashSet<String>()
+        runCatching {
+            TarArchiveInputStream(streamOf(under), "UTF-8").use { tar ->
+                while (true) {
+                    if (cancelled) throw IOException("cancelled")
+                    val e = tar.nextEntry ?: break
+                    if (!e.isFile || e.isSymbolicLink || e.isLink) continue
+                    val n = e.name.removePrefix("./").trimStart('/')
+                    val base = PartitionNames.stripOdinMd5(n.substringAfterLast('/'))
+                    if (!base.endsWith(".lz4", true) || e.size < PREFETCH_MIN) continue
+                    if (plan != null && n in plan.skip) continue
+                    val plain = base.dropLast(4)
+                    val bare = PartitionNames.bareOk(n, e.size)
+                    val wanted = isSystemImageName(plain, bare) || isVendorName(plain, bare) ||
+                        isExtraName(plain, bare) || isOemName(plain, bare) || PartitionNames.isSuper(plain, bare)
+                    if (!wanted || inSystemDump(n)) continue
+                    if (!seen.add(n)) { jobs.removeAll { it.key == n }; continue }
+                    jobs.add(Job(n, plain, tar.bytesRead, e.size))
+                    if (jobs.size >= PREFETCH_MAX) break
+                }
+            }
+        }.onFailure { if (cancelled) throw it; log("tar decode-ahead skipped: ${it.message ?: it.javaClass.simpleName}"); return null }
+        if (jobs.size < 2) return null
+        val threads = when {
+            tmp.usableSpace > PREFETCH_ROOMY -> minOf(UnpackPool.workers(), 4)
+            tmp.usableSpace > PREFETCH_TIGHT -> minOf(2, UnpackPool.workers())
+            else -> return null
+        }
+        if (threads < 2) return null
+        val chosen = jobs.sortedByDescending { it.size }.take(threads)
+        val pool = UnpackPool(threads) { leftover -> (leftover as? File)?.let { deleteTree(it.parentFile ?: it) } }
+        for (j in chosen) pool.submit(j.key) {
+            if (cancelled) throw IOException("cancelled")
+            val ext = ExtentSource(under, listOf(j.offset to j.size))
+            spill(ArcStreams.lz4Any(streamOf(ext)), j.plain, -1)
+        }
+        log("import: unpacking ${chosen.size} lz4 partition image(s) of the tar on $threads threads")
+        return Prefetch(pool)
+    }
+
+    /** A tar member already decoded ahead, or [spill] of its stream as before. [key] is the member's tar name. */
+    private fun spillTarMember(tar: TarArchiveInputStream, key: String, base: String, plain: String): File =
+        tarPrefetching?.take(key) ?: spill(maybeLz4(tar, base), plain)
 
     /**
      * The partition a zip member is staged as, by its name: the branches of the staging loop that put a member in its pool
@@ -1725,7 +1796,8 @@ class Importer(
                     }
                 }
                 done += maxOf(0L, e.size)
-                onProgress(lt(R.string.imp_extracting, base), 0.9f * done / total)
+                // throttled like every other progress path: a zip of tens of thousands of files flooded the UI
+                byteProgress(R.string.imp_extracting, base, -1, -1, 0.9f * done / total)
             }
             if (skippedUnreadable > 0) log("$name: skipped $skippedUnreadable encrypted or unsupported zip entry(ies)")
             // block OTA (system.new.dat + system.transfer.list; with dynamic partitions (10+) vendor, product, system_ext and odm come
@@ -3184,7 +3256,9 @@ class Importer(
      * (system.new.dat <-> system.transfer.list) impossible.
      */
     private fun spill(i: InputStream, name: String, total: Long = -1, progressLabel: String? = null, into: File? = null): File {
-        val safe = name.substringAfterLast('/').replace('\\', '_').ifEmpty { "entry" }
+        // a member literally named ".." (or ".") would make File(dir, safe) point outside the temp folder
+        val safe = name.substringAfterLast('/').replace('\\', '_')
+            .let { if (it.isEmpty() || it == "." || it == "..") "entry" else it }
         // Modified for NeoEmu (2026-12-15): partition images are unpacked on worker threads too (see startPrefetch), so the
         // temp folder is numbered from a counter and not only from the clock, which two threads can read the same value of.
         val dir = if (into != null) into.apply { mkdirs() }
@@ -3193,11 +3267,11 @@ class Importer(
         if (i is ExtractedEntry && i.moveTo(t)) return t
         try {
             t.outputStream().use { o ->
-                val buffer = ByteArray(1 shl 20)
+                val buffer = spillBuffer.get()
                 var count = 0L
                 var empty = 0
                 while (true) {
-                    if (cancelled) throw IOException("cancelled")
+                    if (cancelled || Thread.currentThread().isInterrupted) throw IOException("cancelled")
                     val n = i.read(buffer)
                     if (n < 0) break
                     // a read that returns nothing must not spin forever (a source that answers 0 bytes without ending)
@@ -3316,6 +3390,11 @@ class Importer(
         // call on a 512-byte buffer; a buffered view of the source (or the source itself when it is already buffered)
         // takes that out of the path.
         val tar = TarArchiveInputStream(ImportIo.buffered(s), "UTF-8")
+        val outerTarPrefetch = tarPrefetching
+        val mineTarPrefetch = if (under != null && partGroup == null && !name.endsWith(".win", true))
+            runCatching { startTarPrefetch(under, plan) }.getOrNull() else null
+        tarPrefetching = mineTarPrefetch
+        try {
         var fullRoot: Boolean? = null
         // set by the first entry filed under system/ here; fullRoot cannot tell, it turns true for any "system/..." name, including these
         var topLevelTar = false
@@ -3372,13 +3451,13 @@ class Importer(
                 // a super.img of a zip does: its logical partitions are cut out by their extents.
                 PartitionNames.isSuper(base.replace(Regex("(?i)\\.lz4$"), ""), bare) && e.isFile && e.size > 0 && !inSystemDump(n) -> {
                     val sb = base.replace(Regex("(?i)\\.lz4$"), "")
-                    val t = spill(maybeLz4(tar, base), sb)
+                    val t = spillTarMember(tar, n, base, sb)
                     try { FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c -> stage(ChannelSource(c), sb, null, depth, Part.SUPER) } }
                     finally { t.delete() }
                 }
                 CscPackage.isCscContainer(base) && e.isFile && e.size > 0 && !inSystemDump(n) -> takeCsc(tar.nonClosing(), base)
                 isOemName(base.replace(Regex("(?i)\\.lz4$"), ""), bare) && e.isFile && !inSystemDump(n) -> {
-                    val t = spill(maybeLz4(tar, base), base)
+                    val t = spillTarMember(tar, n, base, base.dropLast(4).takeIf { base.endsWith(".lz4", true) } ?: base)
                     try { FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c -> importOem(ChannelSource(c)) } } finally { t.delete() }
                 }
                 isSystemImageName(base.replace(Regex("(?i)\\.lz4$"), ""), bare) && e.isFile -> {
@@ -3387,7 +3466,7 @@ class Importer(
                         val ext = ExtentSource(under, listOf(tar.bytesRead to e.size))
                         importImage(if (SparseSource.probe(ext)) SparseSource(listOf(ext)) else ext, "system")
                     } else {
-                        val t = spill(maybeLz4(tar, base), base)
+                        val t = spillTarMember(tar, n, base, base.dropLast(4).takeIf { base.endsWith(".lz4", true) } ?: base)
                         try {
                             FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c ->
                                 val src = ChannelSource(c)
@@ -3403,7 +3482,7 @@ class Importer(
                         val ext = ExtentSource(under, listOf(tar.bytesRead to e.size))
                         stage(ext, plain, null, depth + 1, Part.SUPER)
                     } else {
-                        val t = spill(maybeLz4(tar, base), plain)
+                        val t = spillTarMember(tar, n, base, plain)
                         try {
                             FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c ->
                                 stage(ChannelSource(c), plain, null, depth + 1, Part.SUPER)
@@ -3413,16 +3492,16 @@ class Importer(
                 }
                 // vendor / product / system_ext / odm / prism / optics ... as separate images (pre-super AP, Samsung CSC)
                 isExtraName(base.replace(Regex("(?i)\\.lz4$"), ""), bare) && e.isFile && e.size > 4096 && !inSystemDump(n) -> {
-                    val t = spill(maybeLz4(tar, base), base)
+                    val t = spillTarMember(tar, n, base, base.dropLast(4).takeIf { base.endsWith(".lz4", true) } ?: base)
                     try { FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c -> importExtra(ChannelSource(c), base.replace(Regex("(?i)\\.lz4$"), "")) } } finally { t.delete() }
                 }
                 isVendorName(base.replace(Regex("(?i)\\.lz4$"), ""), bare) && e.isFile && e.size > 4096 && !inSystemDump(n) -> {
-                    val t = spill(maybeLz4(tar, base), base)
+                    val t = spillTarMember(tar, n, base, base.dropLast(4).takeIf { base.endsWith(".lz4", true) } ?: base)
                     try { FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c -> importVendor(ChannelSource(c)) } } finally { t.delete() }
                 }
                 PartKinds.isVendorBoot(base) && e.isFile && e.size > 0 && !inSystemDump(n) -> {
                     val plain = base.replace(Regex("(?i)\\.lz4$"), "")
-                    val t = spill(maybeLz4(tar, base), plain)
+                    val t = spillTarMember(tar, n, base, plain)
                     try { FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c -> takeVendorBoot(ChannelSource(c)) } } finally { deleteTree(t.parentFile ?: t) }
                 }
                 (base.matches(Regex("(?i)(boot\\.img|boot_signed(\\.img)?|zImage|kernel)(\\.lz4)?")) || isBootName(base, bare)) && e.isFile && !inSystemDump(n) -> takeBoot(maybeLz4(tar, base).readBytes())
@@ -3470,6 +3549,10 @@ class Importer(
             // so the screen sat on the last message for the whole extraction
             byteProgress(R.string.imp_extracting, n.substringAfterLast('/').ifEmpty { base }, -1)
         }
+        } finally {
+            mineTarPrefetch?.close()
+            tarPrefetching = outerTarPrefetch
+        }
     }
 
     private fun InputStream.nonClosing(): InputStream = object : java.io.FilterInputStream(this) { override fun close() {} }
@@ -3480,7 +3563,11 @@ class Importer(
     private fun hardlink(n: String, target: String) {
         val src = FirmwareContainers.destination(root, target.removePrefix("./").trimStart('/'))
         val dst = FirmwareContainers.destination(root, n)
-        if (src.isFile) { dst.parentFile?.mkdirs(); src.copyTo(dst, overwrite = true) }
+        if (src.isFile && !isLink(src)) {
+            dst.parentFile?.mkdirs()
+            if (isLink(dst)) dst.delete()
+            src.copyTo(dst, overwrite = true)
+        }
     }
 
     // ------------------------------------------------------------------ образы ФС
@@ -3565,10 +3652,12 @@ class Importer(
         // largest first: with chunk claiming (runFilesParallel) the tail of the extraction is small files that
         // balance themselves, instead of one thread still copying a 200 MB framework jar while the rest are done
         fileTasks.sortByDescending { it.second.size }
+        // parent folders were made by the walk; asking mkdirs() again per file is a stat walk per file
+        val madeDirs = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         fun extractOne(path: String, node: Ext4Reader.Node): ByteArray? {
             val rel = if (asRoot) path else "$mount/$path"
             val f = FirmwareContainers.destination(root, rel)
-            f.parentFile?.mkdirs()
+            f.parentFile?.let { if (madeDirs.add(it.path)) it.mkdirs() }
             // no BufferedOutputStream: Ext4Reader.copy already writes in 1 MiB chunks (a small file in one write),
             // so the buffer only added a 1 MiB allocation and a copy per file
             if (cap == null) {
@@ -4220,8 +4309,11 @@ class Importer(
     }
 
     private fun applyMode(f: File, perm: Int) {
-        if (perm and 0x49 != 0) f.setExecutable(true, false)
-        f.setReadable(true, false)
+        // one chmod syscall instead of setExecutable+setReadable (each stats and chmods), and never through a
+        // symlink: chmod follows links, so a guest link could have changed a file outside the tree
+        if (isLink(f)) return
+        val mode = if (perm and 0x49 != 0) 0x1ED else 0x1A4 // 0755 / 0644: readable by all, writable by owner
+        runCatching { Os.chmod(f.path, mode) }
     }
 
     private fun parseUpdaterScript(s: String) {
@@ -4295,11 +4387,12 @@ class Importer(
         if (looped > 0) log("symlinks skipped because they would loop: $looped")
         for ((p, mode, rec) in perms) {
             val f = FirmwareContainers.destination(root, p.trimStart('/'))
-            if (rec) f.walkTopDown().filter { it.isFile }.forEach { applyMode(it, mode) } else if (f.isFile) applyMode(f, mode)
+            if (rec) f.walkTopDown().filter { it.isFile && !isLink(it) }.forEach { applyMode(it, mode) }
+            else if (f.isFile && !isLink(f)) applyMode(f, mode)
         }
         // исполняемые — всё в bin/xbin/sbin
         for (d in listOf("system/bin", "system/xbin", "sbin", "vendor/bin", "system/vendor/bin")) {
-            File(root, d).listFiles()?.forEach { if (it.isFile) it.setExecutable(true, false) }
+            File(root, d).listFiles()?.forEach { if (it.isFile && !isLink(it)) applyMode(it, 0x1ED) }
         }
         // zips made without symlink support leave "sh" containing the text "mksh" (see FlattenedLinks)
         made += app.aemu.core.FlattenedLinks.repair(root, log)
@@ -4370,7 +4463,10 @@ class Importer(
     }
 
     private fun deleteTree(f: File) {
-        if (f.isDirectory) f.listFiles()?.forEach { deleteTree(it) }
+        // a symlink to a folder reports isDirectory: recursing into it would delete the target's contents,
+        // which may be outside the temp tree (a firmware member can plant such a link)
+        if (!java.nio.file.Files.isSymbolicLink(f.toPath()) && f.isDirectory)
+            f.listFiles()?.forEach { deleteTree(it) }
         runCatching { f.delete() }
     }
 

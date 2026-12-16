@@ -36,9 +36,16 @@ data class ImportState(
     val choice: PartitionPrompt? = null,
     /** Added for NeoEmu 2026-12-15: the type of import this run does ("빠른 임포트" / fast: see [Importer]'s `fast`). */
     val fast: Boolean = false,
+    /** NeoEmu (2026-12-16): what was picked, before the import starts: "AP_....tar.md5 · 3.9 GB · tar.md5". */
+    val details: String = "",
 )
 
 class LibraryModel(app: Application) : AndroidViewModel(app) {
+    companion object {
+        /** The most recent import's log, in filesDir; the settings screen reads it. */
+        const val LAST_IMPORT_LOG = "import-last.log"
+    }
+
     private val _images = MutableStateFlow<List<GuestImage>>(emptyList())
     val images: StateFlow<List<GuestImage>> = _images
     private val _import = MutableStateFlow(ImportState())
@@ -70,7 +77,8 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
         if (uris.isEmpty() || _import.value.active) return
         val ctx = getApplication<Application>()
         val names = uris.map { displayName(it) }
-        _import.value = ImportState(active = true, file = names.joinToString(", "), step = lctx.getString(R.string.import_start))
+        val details = uris.zip(names).joinToString(", ") { (u, n) -> fileDetails(u, n) }
+        _import.value = ImportState(active = true, file = names.joinToString(", "), step = lctx.getString(R.string.import_start), details = details)
         viewModelScope.launch(Dispatchers.IO) {
             val log = ArrayList<String>()
             // the "빠른 임포트" switch in the app settings decides (AppSettingsActivity); the flag is copied into the state so
@@ -80,7 +88,11 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
             val imp = Importer(ctx,
                 onProgress = { step, p -> _import.value = _import.value.copy(step = step, progress = if (p >= 0) p else _import.value.progress.takeIf { it >= 0 } ?: -1f) },
                 fast = fast,
-                log = { s -> log.add(s); _import.value = _import.value.copy(log = log.takeLast(50)) })
+                log = { s ->
+                    log.add(s)
+                    if (log.size > 600) log.subList(0, log.size - 500).clear()
+                    _import.value = _import.value.copy(log = log.takeLast(50))
+                })
             imp.chooser = PartitionChooser { prompt -> ask(prompt) }
             importer = imp
             try {
@@ -99,10 +111,33 @@ class LibraryModel(app: Application) : AndroidViewModel(app) {
             } catch (t: Throwable) {
                 _import.value = _import.value.copy(active = false, error = failureText(t))
             } finally {
+                // the settings screen can show/copy this later, also after the card is dismissed
+                runCatching {
+                    val head = listOf(details, if (fast) "fast import" else "full import")
+                    java.io.File(ctx.filesDir, LAST_IMPORT_LOG).writeText((head + log).joinToString("\n"))
+                }
                 importer = null
                 refresh()
             }
         }
+    }
+
+    /** Name · size · format of a picked file, for the import card (size -1/unknown is simply left out). */
+    private fun fileDetails(uri: Uri, name: String): String {
+        val ctx = getApplication<Application>()
+        val size = if (uri.scheme == "file") uri.path?.let { java.io.File(it).length() } ?: -1L
+        else runCatching {
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
+            } ?: -1L
+        }.getOrDefault(-1L)
+        val format = name.substringAfterLast('.', "").lowercase()
+            .let { if (name.endsWith(".tar.md5", true)) "tar.md5" else it }
+        return listOfNotNull(
+            name,
+            size.takeIf { it > 0 }?.let { android.text.format.Formatter.formatShortFileSize(ctx, it) },
+            format.takeIf { it.isNotEmpty() },
+        ).joinToString(" · ")
     }
 
     private fun displayName(uri: Uri): String {

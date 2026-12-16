@@ -135,6 +135,13 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
     var builtinBrowser by remember { mutableStateOf(AppPrefs.builtinBrowser(ctx)) }
     var newHome by remember { mutableStateOf(AppPrefs.newHome(ctx)) }
     var fastImport by remember { mutableStateOf(AppPrefs.fastImport(ctx)) }
+    var importCacheBytes by remember { mutableStateOf(-1L) }
+    var lastLogDialog by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        importCacheBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            java.io.File(ctx.cacheDir, "import").walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }
+    }
     var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
 
@@ -228,6 +235,28 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
                     Toggle(stringResource(R.string.import_fast_title), stringResource(R.string.import_fast_desc), fastImport) {
                         fastImport = it
                         AppPrefs.setFastImport(ctx, it)
+                    }
+                    Row_(
+                        Icons.Rounded.List,
+                        stringResource(R.string.as_import_last_log),
+                        stringResource(R.string.as_import_last_log_sub)
+                    ) { lastLogDialog = true }
+                    Row_(
+                        Icons.Rounded.History,
+                        stringResource(R.string.as_import_cache),
+                        stringResource(
+                            R.string.as_import_cache_sub,
+                            if (importCacheBytes < 0) "…" else android.text.format.Formatter.formatShortFileSize(ctx, importCacheBytes)
+                        )
+                    ) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            // only the importer's own temp folder; added firmware lives elsewhere
+                            java.io.File(ctx.cacheDir, "import").listFiles()?.forEach { it.deleteRecursively() }
+                            importCacheBytes = 0L
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                android.widget.Toast.makeText(ctx, R.string.as_import_cache_cleared, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     }
                 }
             }
@@ -344,6 +373,30 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
         }
     }
 
+    if (lastLogDialog) {
+        val lastLog = remember {
+            runCatching { java.io.File(ctx.filesDir, LibraryModel.LAST_IMPORT_LOG).readText() }
+                .getOrNull()?.takeIf { it.isNotBlank() }
+        }
+        AlertDialog(onDismissRequest = { lastLogDialog = false },
+            title = { Text(stringResource(R.string.as_import_last_log)) },
+            text = {
+                SelectionContainer {
+                    Text(lastLog ?: stringResource(R.string.import_log_empty),
+                        style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()))
+                }
+            },
+            confirmButton = {
+                if (lastLog != null) TextButton(onClick = {
+                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("NeoEmu import log", lastLog))
+                    android.widget.Toast.makeText(ctx, R.string.import_log_copied, android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(R.string.import_log_copy)) }
+            },
+            dismissButton = { TextButton(onClick = { lastLogDialog = false }) { Text(stringResource(R.string.cancel)) } })
+    }
+
     if (legalDialog) {
         val notices = remember {
             listOf("NOTICE.md", "license-audit.md", "LICENSE").joinToString("\n\n") { file ->
@@ -412,8 +465,12 @@ private fun AboutCard() {
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 SunsetTitle(style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text(stringResource(R.string.as_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(
+                    stringResource(R.string.as_version, BuildConfig.VERSION_NAME) + " · " +
+                        stringResource(R.string.as_build, BuildConfig.VERSION_CODE),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(stringResource(R.string.as_about), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }

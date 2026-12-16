@@ -29,6 +29,17 @@
     <string name="import_fast_title">Fast import</string>
     <string name="import_fast_desc">Skips the per-file SHA-1 and the partition layout a later block OTA would need. The firmware still boots; a block OTA on this machine is refused instead.</string>
     <string name="import_fast_badge">Fast import</string>
+    <string name="import_log_show">Import log</string>
+    <string name="import_log_copy">Copy log</string>
+    <string name="import_log_copied">Log copied</string>
+    <string name="import_log_empty">No import log yet</string>
+    <string name="as_import_cache">Import temp files</string>
+    <string name="as_import_cache_sub">%1$s in the import cache. Tap to clear it; firmware already added is not touched.</string>
+    <string name="as_import_cache_cleared">Import temp files cleared</string>
+    <string name="as_import_last_log">Last import log</string>
+    <string name="as_import_last_log_sub">View or copy the log of the most recent import</string>
+    <string name="as_build">Build %1$d</string>
+    <string name="vs_firmware_info">%1$s · %2$s · %3$s</string>
     <string name="ok">Got it</string>
     <string name="last_boot">Last boot: %1$d s</string>
     <string name="start">Start</string>

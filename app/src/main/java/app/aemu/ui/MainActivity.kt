@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ModalBottomSheet
@@ -906,7 +907,7 @@ private fun ImportCard(s: ImportState, onCancel: () -> Unit, onDismiss: () -> Un
                 Column(Modifier.weight(1f)) {
                     Text(when { s.error != null -> stringResource(R.string.import_failed); s.active -> stringResource(R.string.import_running); else -> stringResource(R.string.import_done) },
                         style = MaterialTheme.typography.titleMedium)
-                    Text(s.file, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.details.ifEmpty { s.file }, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     // which kind of import this is: the "빠른 임포트" switch in the app settings decided it (AppSettingsActivity)
                     if (s.fast) Text(stringResource(R.string.import_fast_badge), style = MaterialTheme.typography.labelSmall)
                 }
@@ -923,6 +924,27 @@ private fun ImportCard(s: ImportState, onCancel: () -> Unit, onDismiss: () -> Un
                 s.done != null -> {
                     Text("${s.done.name} · ${s.done.displayVersion} · ${s.done.skin}", style = MaterialTheme.typography.bodyMedium)
                     ImportWarnings.visible(s.done.warnings).forEach { Text("• " + ImportWarnings.text(ctx, it), style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+            // NeoEmu (2026-12-16): the import log existed in the state but was never shown anywhere, so a failed
+            // import gave no way to see (or copy) which member it choked on.
+            var showLog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            if (s.log.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { showLog = !showLog }) { Text(stringResource(R.string.import_log_show)) }
+                    TextButton(onClick = {
+                        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("NeoEmu import log", s.log.joinToString("\n")))
+                        android.widget.Toast.makeText(ctx, R.string.import_log_copied, android.widget.Toast.LENGTH_SHORT).show()
+                    }) { Text(stringResource(R.string.import_log_copy)) }
+                }
+                if (showLog) {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(s.log.joinToString("\n"), style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()))
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))

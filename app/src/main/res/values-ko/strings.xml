@@ -28,6 +28,17 @@
     <string name="import_fast_title">빠른 임포트</string>
     <string name="import_fast_desc">파일마다 SHA-1을 계산하고 나중의 블록 OTA용 파티션 레이아웃을 기록하는 단계를 건너뜁니다. 펌웨어는 그대로 부팅되고, 이 기기에 블록 OTA를 적용하는 것만 거부됩니다.</string>
     <string name="import_fast_badge">빠른 임포트</string>
+    <string name="import_log_show">임포트 로그</string>
+    <string name="import_log_copy">로그 복사</string>
+    <string name="import_log_copied">로그를 복사했어요</string>
+    <string name="import_log_empty">아직 임포트 로그가 없어요</string>
+    <string name="as_import_cache">임포트 임시 파일</string>
+    <string name="as_import_cache_sub">임포트 캐시에 %1$s 있어요. 누르면 지웁니다. 이미 추가한 펌웨어는 건드리지 않아요.</string>
+    <string name="as_import_cache_cleared">임포트 임시 파일을 지웠어요</string>
+    <string name="as_import_last_log">마지막 임포트 로그</string>
+    <string name="as_import_last_log_sub">가장 최근 임포트의 로그 보기·복사</string>
+    <string name="as_build">빌드 %1$d</string>
+    <string name="vs_firmware_info">%1$s · %2$s · %3$s</string>
     <string name="ok">확인</string>
     <string name="last_boot">마지막 부팅: %1$d초</string>
     <string name="start">시작</string>
