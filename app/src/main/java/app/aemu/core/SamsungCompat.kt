@@ -1,11 +1,15 @@
-/* NeoEmu, 2026-12-15: Samsung One UI compatibility for the Galaxy S10-S22 generations. GPL-3.0; see LICENSE and NOTICE.md. */
+/* NeoEmu, 2026-12-15: Samsung One UI compatibility for the Galaxy S10-S22 and Note20 generations. GPL-3.0; see LICENSE and NOTICE.md. */
 package app.aemu.core
 
 /**
  * Pure recognition rules shared by the Samsung fixes in [TreeFixer], [PropImports] and the CSC importer.
  *
- * The generations in scope are the whole S10, S20, S21 and S22 families (base / + / Ultra / FE / 5G),
- * Korean SM-G97xN / SM-G98xN / SM-G99xN / SM-S90xN included, Exynos and Snapdragon alike. Nothing here
+ * The generations in scope are the whole S10, S20, S21 and S22 families (base / + / Ultra / FE / 5G)
+ * and the Note20 / Note20 Ultra, Korean SM-G97xN / SM-G98xN / SM-G99xN / SM-S90xN / SM-N98xN included,
+ * Exynos and Snapdragon alike. The Note20 is the S20 generation in a Note body (Exynos 990 / Snapdragon
+ * 865+, One UI 2.5 on Android 10 to One UI 5.1 on Android 13), so it hits the same CSC/OMC, TEE and VINTF
+ * walls; the fixes themselves are gated on generic Samsung detection (brand / manufacturer / SM- model),
+ * not on [seriesOf], so they already applied to it. Nothing here
  * keys off one model: the fixes are about what every One UI firmware of Android 9-16 does when its
  * CSC/OMC partition, its secure world and its board HAL declarations are not there, which is the same
  * wall the S9 and A21s logs showed. Keeping the rules in one tested place stops each call site from
@@ -18,12 +22,15 @@ object SamsungCompat {
         S20("Galaxy S20", 29..33),
         S21("Galaxy S21", 30..35),
         S22("Galaxy S22", 31..36),
+        // S20 generation: Android 10 (One UI 2.5) to Android 13 (One UI 5.1)
+        NOTE20("Galaxy Note20", 29..33),
     }
 
-    /** Model numbers of the four families, any region/carrier suffix (SM-G973N, SM-G988U1, SM-S908N, ...). */
+    /** Model numbers of the families, any region/carrier suffix (SM-G973N, SM-G988U1, SM-S908N, SM-N986N, ...). */
     private val MODEL = Regex(
-        // G770 = S10 Lite, G780/G781 = S20 FE: the FE/Lite members sit outside the main number block
-        """(?i)^SM-(G97[0-9]|G770|G98[0-9]|G78[01]|G99[0-9]|S90[0-9])[A-Z0-9]*$"""
+        // G770 = S10 Lite, G780/G781 = S20 FE: the FE/Lite members sit outside the main number block.
+        // N980/N981 = Note20 (LTE/5G), N985/N986 = Note20 Ultra (LTE/5G); N97x is the Note10, not matched.
+        """(?i)^SM-(G97[0-9]|G770|G98[0-9]|G78[01]|G99[0-9]|S90[0-9]|N98[0156])[A-Z0-9]*$"""
     )
 
     /** Board codenames of the same families (Exynos and Snapdragon spellings). */
@@ -41,9 +48,12 @@ object SamsungCompat {
         // S22 / S22+ / S22 Ultra
         "r0s" to Series.S22, "g0s" to Series.S22, "b0s" to Series.S22,
         "r0q" to Series.S22, "g0q" to Series.S22, "b0q" to Series.S22,
+        // Note20 / Note20 Ultra (Exynos c1s/c2s, Snapdragon c1q/c2q)
+        "c1s" to Series.NOTE20, "c2s" to Series.NOTE20,
+        "c1q" to Series.NOTE20, "c2q" to Series.NOTE20,
     )
 
-    /** The S10-S22 family [model] or [device] belongs to, or null for anything else. */
+    /** The S10-S22 / Note20 family [model] or [device] belongs to, or null for anything else. */
     fun seriesOf(model: String?, device: String? = null): Series? {
         val m = model?.trim().orEmpty()
         MODEL.matchEntire(m)?.let { hit ->
@@ -54,6 +64,7 @@ object SamsungCompat {
                     "G97" -> Series.S10
                     "G98" -> Series.S20
                     "G99" -> Series.S21
+                    "N98" -> Series.NOTE20
                     else -> Series.S22
                 }
             }

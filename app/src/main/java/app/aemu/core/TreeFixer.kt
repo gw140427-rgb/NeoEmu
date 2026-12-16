@@ -1877,7 +1877,7 @@ class TreeFixer(
             // installs its software host as. Both would start and race to register IKeymasterDevice/default;
             // the Samsung one then retries its TrustZone session for ever. The suffixed program goes aside,
             // the engine's software host is the one that registers.
-            // The same for the whole S10-S22 span, both chip vendors: Snapdragon builds name theirs
+            // The same for the whole S10-S22 / Note20 span, both chip vendors: Snapdragon builds name theirs
             // keymaster@4.0-service.qti / gatekeeper@1.0-service.qti (QSEE), the AIDL generations
             // gatekeeper-service.samsung / -qti, and none of them can reach a secure world here.
             // SamsungCompat.isTeeSecurityService is the one spelling list; the plain passthrough
@@ -3870,7 +3870,7 @@ class TreeFixer(
         // (a host set aside by an earlier start is still evidence: its declaration goes again if a manifest comes back)
         val parkedNames = File(root, "system/.aemu-parked").list().orEmpty().map { it.substringAfterLast('#') }
         val gone = parkedNames.mapNotNull { asideHost.find(it)?.groupValues?.get(1) }.toSet() - served
-        // Gatekeeper the same way (S10-S22, both chips): its TEE host went aside above, and when no
+        // Gatekeeper the same way (S10-S22 / Note20, both chips): its TEE host went aside above, and when no
         // plain passthrough host is left the declaration would keep gatekeeperd waiting for ever.
         val gatekeeperGone = parkedNames.any { SamsungCompat.isTeeSecurityService(it) && "gatekeeper" in it } &&
             binDirs.none { d -> File(root, d).list().orEmpty().any { it.startsWith("android.hardware.gatekeeper") && !SamsungCompat.isTeeSecurityService(it) } }

@@ -93,7 +93,7 @@ object PropImports {
      * Seed harmless defaults only for keys neither the settings nor the firmware define; a typed value wins.
      */
     fun samsungBootDefaults(known: Map<String, String>, firmware: Map<String, String>): LinkedHashMap<String, String> {
-        // The full CSC/OMC-era name set lives in SamsungCompat (S10-S22 read the OMC spellings,
+        // The full CSC/OMC-era name set lives in SamsungCompat (S10-S22 and Note20 read the OMC spellings,
         // the S9 read the CSC ones; any left empty can feed the same numeric parse).
         val defaults = SamsungCompat.bootDefaults(firmware)
         val out = LinkedHashMap<String, String>()
