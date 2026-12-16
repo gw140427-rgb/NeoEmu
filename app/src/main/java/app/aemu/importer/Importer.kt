@@ -617,12 +617,28 @@ class Importer(
             }
             private fun build(): File {
                 onProgress(lt(R.string.imp_building_img_from_ota, partition), 0.5f)
-                val list = zip.getInputStream(listE).use { String(it.readBytes(), Charsets.UTF_8) }
+                val list = zip.getInputStream(listE).use { String(readCapped(it, 16 shl 20, "transfer.list"), Charsets.UTF_8) }
                 val out = File(tmp, "$partition.raw")
-                val streams = dataEs.map { zip.getInputStream(it) }
+                // buffered: the zip entry stream hands back small chunks, and the brotli decoder asks it for
+                // 256 KiB at a time - unbuffered, a multi-GB system.new.dat.br crawls (UN1CA zips)
+                val streams = dataEs.map { java.io.BufferedInputStream(zip.getInputStream(it), 1 shl 20) }
+                log("ota: $partition from ${dataEs.joinToString { "${it.name.substringAfterLast('/')} ${it.size shr 20} MB" }}")
+                val started = System.currentTimeMillis()
                 try {
-                    TransferList.openData(streams, TransferList.dataCodec(dataEs.first().name)).use { TransferList.build(list, it, out) }
+                    // NeoEmu (2026-12-16): building a multi-GB image from system.new.dat.br takes minutes of
+                    // single-thread decompression. Without byte progress and a cancel check the screen sat on
+                    // one static line and looked hung (UN1CA One UI 9 port, 6.7 GB zip).
+                    TransferList.openData(streams, TransferList.dataCodec(dataEs.first().name)).use { data ->
+                        TransferList.build(list, data, out,
+                            progress = { done, total ->
+                                byteProgress(R.string.imp_unpacking, "$partition.img",
+                                    done * 4096, total * 4096,
+                                    if (total > 0) 0.5f * done / total else -1f)
+                            },
+                            cancelled = { cancelled })
+                    }
                 } finally { streams.forEach { runCatching { it.close() } } }
+                log("ota: $partition.img built, ${out.length() shr 20} MB in ${(System.currentTimeMillis() - started) / 1000}s")
                 return out
             }
             override fun release() { raw?.delete(); raw = null }
@@ -844,7 +860,13 @@ class Importer(
                     } catch (err: Throwable) { failed.set(true); throw err }
                 }
             }
-            futures.forEach { it.get() }
+            // wait for every worker even after one fails: returning on the first exception left the others
+            // writing into a tree the caller was already deleting
+            var first: Throwable? = null
+            for (f in futures) try { f.get() } catch (e: java.util.concurrent.ExecutionException) {
+                if (first == null) first = e.cause ?: e
+            }
+            first?.let { throw it }
         } finally { pool.shutdown() }
     }
 
@@ -988,10 +1010,16 @@ class Importer(
 
     private fun importExtraAt(src: RandomSource, mount: String) {
         if (src.size < 4096) return
+        val dir = File(root, mount)
+        val existed = dir.exists()
+        val linksBefore = symlinks.size
         try {
             importImage(if (SparseSource.probe(src)) SparseSource(listOf(src)) else src, mount)
         } catch (t: Throwable) {
-            if (cancelled) throw t
+            if (cancelled || t is OutOfMemoryError) throw t
+            // roll back a half-extracted optional partition instead of leaving it in the tree
+            while (symlinks.size > linksBefore) symlinks.removeAt(symlinks.size - 1)
+            if (!existed) deleteTree(dir)
             log("$mount: skipped, cannot read the partition (${t.message ?: t.javaClass.simpleName})")
         }
     }
@@ -1001,11 +1029,16 @@ class Importer(
      * lands in the guest's /vendor. It is optional for importing, so a failure is logged and the partition skipped.
      */
     private fun importVendor(src: RandomSource) {
+        val dir = File(root, "vendor")
+        val existed = dir.exists()
+        val linksBefore = symlinks.size
         try {
             importImage(if (SparseSource.probe(src)) SparseSource(listOf(src)) else src, "vendor")
             gotVendor = true
         } catch (t: Throwable) {
-            if (cancelled) throw t
+            if (cancelled || t is OutOfMemoryError) throw t
+            while (symlinks.size > linksBefore) symlinks.removeAt(symlinks.size - 1)
+            if (!existed) deleteTree(dir)
             log("vendor: skipped, cannot read the partition (${t.message ?: t.javaClass.simpleName})")
         }
     }
@@ -1457,6 +1490,20 @@ class Importer(
     // NeoEmu (2026-12-15): moved to [ImportIo.stream] so that a unit test can read an archive through the same stream shape.
     private fun streamOf(src: RandomSource): InputStream = ImportIo.stream(src)
 
+
+    /** Reads a small text entry whole, refusing anything over [cap] instead of OOMing on a crafted archive. */
+    private fun readCapped(i: InputStream, cap: Int, what: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = i.read(buf)
+            if (n < 0) break
+            if (out.size() + n > cap) throw IOException("$what is too large (over ${cap shr 20} MB)")
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
     private fun readAllFrom(src: RandomSource): ByteArray {
         // a multi-GB image here used to overflow toInt() into a negative/garbage allocation
         if (src.size > (256L shl 20)) throw IOException("image too large to read whole: ${src.size shr 20} MB")
@@ -1651,7 +1698,7 @@ class Importer(
         val extraTars = ArrayList<Pair<String, ZipArchiveEntry>>()
         // сначала — сценарий установки (ссылки и права)
         readableEntries.firstOrNull { !it.isDirectory && it.name.endsWith("META-INF/com/google/android/updater-script") }?.let { e ->
-            zip.getInputStream(e).use { parseUpdaterScript(String(it.readBytes())) }
+            zip.getInputStream(e).use { parseUpdaterScript(String(readCapped(it, 16 shl 20, "updater-script"))) }
         }
         // прошивка, упакованная вместе с папкой (Имя/META-INF/…, Имя/system/…): папку-обёртку снимаем
         val wrap = readableEntries.firstOrNull { it.name.endsWith("META-INF/com/google/android/updater-script") }
@@ -1706,7 +1753,7 @@ class Importer(
                         when {
                             e.isDirectory -> FirmwareContainers.destination(root, rel).mkdirs()
                             e.isUnixSymlink -> {
-                                val target = zip.getInputStream(e).use { String(it.readBytes(), Charsets.UTF_8) }
+                                val target = zip.getInputStream(e).use { String(readCapped(it, 64 shl 10, "symlink target"), Charsets.UTF_8) }
                                 if (target.isNotEmpty()) symlinks.add(target to "/$rel")
                             }
                             else -> zip.getInputStream(e).use { writeFile(rel, it, e.unixMode.takeIf { m -> m != 0 }) }
@@ -1720,7 +1767,7 @@ class Importer(
                         if (e.isUnixSymlink) {
                             // a zip that kept its symlinks stores the target as the entry body; writing it as a file left
                             // "sh" as a 4-byte text file ("Exec format error")
-                            val target = zip.getInputStream(e).use { String(it.readBytes(), Charsets.UTF_8) }.trim('\u0000', '\n', '\r')
+                            val target = zip.getInputStream(e).use { String(readCapped(it, 64 shl 10, "symlink target"), Charsets.UTF_8) }.trim('\u0000', '\n', '\r')
                             if (target.isNotEmpty()) symlinks.add(target to "/$srel")
                         } else zip.getInputStream(e).use { writeFile(srel, it, e.unixMode.takeIf { m -> m != 0 }) }
                         // Modified for AEmulator Plus (2026-12-06): a lone system/build.prop (fota.zip of an Odin AP) is no system partition
@@ -3134,17 +3181,22 @@ class Importer(
             private fun build(): File {
                 val out = File(tmp, "$stem.img")
                 val codec = TransferList.dataCodec(data.first().name)
-                val actual = if (codec != null || data.size > 1) {
-                    val dec = File(tmp, "$stem.new.dat")
-                    val ins = data.map { FileInputStream(it) }
-                    try {
-                        TransferList.openData(ins, codec).use { input -> dec.outputStream().use { o -> copyReporting(input, o, data.first().name, -1, R.string.imp_unpacking) } }
-                    } finally { ins.forEach { runCatching { it.close() } } }
-                    dec
-                } else data.first()
+                // NeoEmu (2026-12-16): this used to decompress system.new.dat.br to a temp file first - a
+                // second multi-GB write - and only then build the image. Stream it straight into the build,
+                // with progress and cancel, like the zip path does.
+                val ins = data.map { java.io.BufferedInputStream(FileInputStream(it), 1 shl 20) }
+                val started = System.currentTimeMillis()
                 try {
-                    FileInputStream(actual).use { dataIn -> TransferList.build(list.readText(Charsets.UTF_8), dataIn, out) }
-                } finally { if (actual !== data.first()) actual.delete() }
+                    TransferList.openData(ins, codec).use { dataIn ->
+                        TransferList.build(list.readText(Charsets.UTF_8), dataIn, out,
+                            progress = { done, total ->
+                                byteProgress(R.string.imp_unpacking, "$stem.img", done * 4096, total * 4096,
+                                    if (total > 0) 0.5f * done / total else -1f)
+                            },
+                            cancelled = { cancelled })
+                    }
+                } finally { ins.forEach { runCatching { it.close() } } }
+                log("ota: $stem.img built, ${out.length() shr 20} MB in ${(System.currentTimeMillis() - started) / 1000}s")
                 return out
             }
             override fun release() { raw?.delete(); raw = null; data.forEach { it.delete() }; list.delete() }
@@ -3153,7 +3205,14 @@ class Importer(
 
     private fun drain(input: InputStream) {
         val buffer = ByteArray(64 * 1024)
-        while (input.read(buffer) >= 0) if (cancelled) throw IOException("cancelled")
+        var empty = 0
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            if (n == 0 && ++empty > 5000) throw IOException("source stopped delivering data")
+            if (n > 0) empty = 0
+            if (cancelled) throw IOException("cancelled")
+        }
     }
 
     /** RAR4/RAR5 firmware bundles: the whole rar is unpacked once to a temp folder, then planned and imported from the files (as a 7z is). */
@@ -3651,12 +3710,20 @@ class Importer(
         }
         // largest first: with chunk claiming (runFilesParallel) the tail of the extraction is small files that
         // balance themselves, instead of one thread still copying a 200 MB framework jar while the rest are done
+        // duplicate paths would race in parallel extraction; last one wins
+        val deduped = LinkedHashMap<String, Ext4Reader.Node>()
+        for ((path, node) in fileTasks) deduped[path] = node
+        fileTasks.clear(); fileTasks.addAll(deduped.entries.map { it.key to it.value })
+        val needBytes = fileTasks.sumOf { it.second.size }
+        if (needBytes > 0 && root.usableSpace < needBytes + (64L shl 20))
+            throw LocalizedIOException("Not enough space to unpack firmware", R.string.imp_not_enough_space_to_unpack_firmware)
         fileTasks.sortByDescending { it.second.size }
         // parent folders were made by the walk; asking mkdirs() again per file is a stat walk per file
         val madeDirs = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         fun extractOne(path: String, node: Ext4Reader.Node): ByteArray? {
             val rel = if (asRoot) path else "$mount/$path"
             val f = FirmwareContainers.destination(root, rel)
+            if (isLink(f)) f.delete() // never write through a link an earlier partition planted
             f.parentFile?.let { if (madeDirs.add(it.path)) it.mkdirs() }
             // no BufferedOutputStream: Ext4Reader.copy already writes in 1 MiB chunks (a small file in one write),
             // so the buffer only added a 1 MiB allocation and a copy per file
@@ -3673,12 +3740,17 @@ class Importer(
         }
         val digests = arrayOfNulls<ByteArray>(fileTasks.size)
         val errors = arrayOfNulls<Throwable>(fileTasks.size)
+        // NeoEmu (2026-12-16): the parallel extraction itself reported nothing - progress only resumed in the
+        // bookkeeping loop after it - so a multi-GB image sat on the walk's last file name for minutes.
+        val extracted = java.util.concurrent.atomic.AtomicInteger(0)
         runFilesParallel(fileTasks.size) { from, to, failed ->
             for (i in from until to) {
                 if (failed.get()) return@runFilesParallel
                 try {
                     if (cancelled) throw IOException("cancelled")
                     digests[i] = extractOne(fileTasks[i].first, fileTasks[i].second)
+                    val done = extracted.incrementAndGet()
+                    if (done % 16 == 0) progressTimed("$mount: $done/${fileTasks.size} ${fileTasks[i].first.substringAfterLast('/')}", -1f)
                 } catch (err: Throwable) { errors[i] = err; failed.set(true); return@runFilesParallel }
             }
         }
@@ -3744,7 +3816,7 @@ class Importer(
                     when {
                         e.isDirectory -> f.mkdirs()
                         e.isUnixSymlink -> {
-                            val target = zip.getInputStream(e).use { String(it.readBytes(), Charsets.UTF_8) }
+                            val target = zip.getInputStream(e).use { String(readCapped(it, 64 shl 10, "symlink target"), Charsets.UTF_8) }
                             if (target.isNotEmpty()) symlinks.add(target to "/$rel")
                         }
                         else -> {
@@ -3999,6 +4071,12 @@ class Importer(
             }
             if (++n % 4 == 0) progressTimed("$mount: ${path.substringAfterLast('/')}", -1f)
         }
+        val dedupedE = LinkedHashMap<String, ErofsReader.Node>()
+        for ((path, node) in fileTasks) dedupedE[path] = node
+        fileTasks.clear(); fileTasks.addAll(dedupedE.entries.map { it.key to it.value })
+        val needBytesE = fileTasks.sumOf { it.second.size }
+        if (needBytesE > 0 && root.usableSpace < needBytesE + (64L shl 20))
+            throw LocalizedIOException("Not enough space to unpack firmware", R.string.imp_not_enough_space_to_unpack_firmware)
         fileTasks.sortByDescending { it.second.size }
         fun extractOne(path: String, node: ErofsReader.Node): Long {
             val rel = if (asRoot) path else "$mount/$path"
@@ -4012,12 +4090,15 @@ class Importer(
         }
         val lengths = LongArray(fileTasks.size)
         val errors = arrayOfNulls<Throwable>(fileTasks.size)
+        val extracted = java.util.concurrent.atomic.AtomicInteger(0)
         runFilesParallel(fileTasks.size) { from, to, failed ->
             for (i in from until to) {
                 if (failed.get()) return@runFilesParallel
                 try {
                     if (cancelled) throw IOException("cancelled")
                     lengths[i] = extractOne(fileTasks[i].first, fileTasks[i].second)
+                    val done = extracted.incrementAndGet()
+                    if (done % 16 == 0) progressTimed("$mount: $done/${fileTasks.size} ${fileTasks[i].first.substringAfterLast('/')}", -1f)
                 } catch (err: Throwable) { errors[i] = err; failed.set(true); return@runFilesParallel }
             }
         }
@@ -4367,9 +4448,12 @@ class Importer(
         val wanted = LinkedHashMap<String, String>()
         for ((target, link) in symlinks) wanted[link.trimStart('/')] = target
         for ((rel, target) in wanted) {
+            if (cancelled) throw IOException("cancelled")
             val link = "/$rel"
-            val f = FirmwareContainers.destination(root, rel)
-            FirmwareContainers.checkLink(rel, target)
+            // one bad link must not fail the whole import at the last step: skip it and say so
+            val f = try {
+                FirmwareContainers.destination(root, rel).also { FirmwareContainers.checkLink(rel, target) }
+            } catch (e: Exception) { log("symlink $rel -> $target skipped: ${e.message}"); continue }
             f.parentFile?.mkdirs()
             val t = relTarget(link, target)
             val ok = runCatching {

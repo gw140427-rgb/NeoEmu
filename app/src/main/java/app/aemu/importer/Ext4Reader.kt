@@ -142,7 +142,9 @@ class Ext4Reader(private val src: RandomSource, private val checkCancelled: () -
         val sizeHi = b.getInt(0x6C).toLong() and 0xffffffffL
         val uidHi = b.getShort(0x78).toInt() and 0xffff
         val gidHi = b.getShort(0x7A).toInt() and 0xffff
-        return Node(ino, mode, uidLo or (uidHi shl 16), gidLo or (gidHi shl 16), sizeLo or (sizeHi shl 32), flags, block, mtime)
+        // i_size_high is i_dir_acl on directories: only regular files get the high half
+        val size = if (mode and 0xF000 == 0x8000) sizeLo or (sizeHi shl 32) else sizeLo
+        return Node(ino, mode, uidLo or (uidHi shl 16), gidLo or (gidHi shl 16), size, flags, block, mtime)
     }
 
     /** Список физических отрезков файла: (логический блок, физический блок, длина). */
