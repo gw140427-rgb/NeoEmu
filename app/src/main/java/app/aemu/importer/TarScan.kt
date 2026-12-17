@@ -125,7 +125,8 @@ internal object TarScan {
     private fun paxValue(raw: ByteArray, key: String): String? {
         var at = 0
         while (at < raw.size) {
-            val space = raw.indexOf(' '.code.toByte(), at)
+            var space = -1
+            for (i in at until raw.size) if (raw[i] == ' '.code.toByte()) { space = i; break }
             if (space < 0) return null
             val len = raw.copyOfRange(at, space).toString(Charsets.US_ASCII).toIntOrNull() ?: return null
             if (len <= 0 || at + len > raw.size) return null
