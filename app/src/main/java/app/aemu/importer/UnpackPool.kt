@@ -61,17 +61,39 @@ internal class UnpackPool(
     /**
      * Waits for the piece [key] and returns its result, or null when nothing was submitted under that key. An error is
      * rethrown as the [IOException] the import reports, carrying the original cause's message.
+     *
+     * NeoEmu (2026-12-16): the wait itself was silent. The import loop reached a member that was being
+     * decoded ahead (a Samsung AP tar's `system.img.lz4`), blocked in [Future.get] until the worker
+     * finished, and the screen kept showing the previous small member (`sboot.bin.lz4`) for minutes -
+     * a hang as far as anyone watching could tell, and the cancel button did nothing until the decode
+     * ended. [onWait] is now called every few hundred milliseconds while waiting, so the caller can
+     * say what it is waiting for and poll its cancel flag; throwing from it (a cancel) leaves the job
+     * in the pool for [close] to drop, instead of losing its temp file.
      */
-    fun take(key: String): Any? {
-        val job = jobs.remove(key) ?: return null
+    fun take(key: String, onWait: (() -> Unit)? = null): Any? {
+        val job = jobs[key] ?: return null
         return try {
-            when (job) {
+            val value = when (job) {
                 is Done -> job.value
                 is Failed -> throw job.error
-                else -> job.get()
+                else -> awaitJob(job, onWait)
             }
+            jobs.remove(key)
+            value
         } catch (e: ExecutionException) {
+            jobs.remove(key)
             throw (e.cause ?: e)
+        }
+    }
+
+    /** [Future.get] in slices, so [onWait] can report the wait and poll a cancel flag between them. */
+    private fun awaitJob(job: Future<Any?>, onWait: (() -> Unit)?): Any? {
+        while (true) {
+            try {
+                return job.get(400, TimeUnit.MILLISECONDS)
+            } catch (e: java.util.concurrent.TimeoutException) {
+                onWait?.invoke()
+            }
         }
     }
 

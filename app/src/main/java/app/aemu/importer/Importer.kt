@@ -972,6 +972,67 @@ class Importer(
         onProgress(lt(res, text), frac)
     }
 
+    /**
+     * A stream that reports the bytes passing through it under a changing [label] and polls the cancel
+     * flag on every read and skip.
+     *
+     * NeoEmu (2026-12-16): a tar loop only reported progress after a member was done, so the screen
+     * showed the previous small member (`sboot.bin.lz4`) while the next one - an unmatched
+     * `userdata.img.lz4` the reader had to pump past inside `nextEntry`, or a `boot.img.lz4` being
+     * decoded by `readBytes` - took minutes with no progress and no cancel check. Wrapping the tar's
+     * own stream makes every byte the reader moves visible, whichever branch (or no branch) takes it.
+     */
+    private inner class ProgressStream(
+        private val src: InputStream,
+        private val label: () -> String,
+        private val total: Long = -1,
+    ) : InputStream() {
+        private var count = 0L
+        private var lastReportMs = 0L
+
+        private fun moved(n: Long) {
+            if (cancelled) throw IOException("cancelled")
+            if (n <= 0) return
+            count += n
+            val now = System.currentTimeMillis()
+            if (now - lastReportMs < 400) return
+            lastReportMs = now
+            byteProgress(R.string.imp_extracting, label(), count, total, -1f, force = true)
+        }
+
+        override fun read(): Int {
+            val b = ByteArray(1)
+            return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 0xff
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (cancelled) throw IOException("cancelled")
+            val n = src.read(b, off, len)
+            if (n > 0) moved(n.toLong())
+            return n
+        }
+
+        override fun skip(n: Long): Long {
+            if (cancelled) throw IOException("cancelled")
+            // a skip of a whole unmatched member is the silent pump this exists for: take it in
+            // chunks so progress and cancel are polled while it runs, not only at its end
+            var left = n
+            var skipped = 0L
+            while (left > 0) {
+                if (cancelled) throw IOException("cancelled")
+                val k = src.skip(minOf(left, 16L shl 20))
+                if (k <= 0) break
+                skipped += k
+                left -= k
+                moved(k)
+            }
+            return skipped
+        }
+
+        override fun available(): Int = src.available()
+        override fun close() = src.close()
+    }
+
     /** A message that changes with every file: shown at most every 400 ms, however many files go by (never skipped by a count). */
     private fun progressTimed(text: String, frac: Float = -1f) {
         val now = System.currentTimeMillis()
@@ -1594,9 +1655,29 @@ class Importer(
     /** A member of the current zip that is decoded ahead: where its compressed bytes sit, and what they are packed with. */
     private class PrefetchJob(val key: String, val name: String, val data: RandomSource, val method: Int, val lz4: Boolean, val size: Long)
 
-    /** The members decoded ahead for one archive, taken one by one by [spillEntry] when the pipeline reads them. */
-    private class Prefetch(val pool: UnpackPool) {
-        fun take(key: String): File? = pool.take(key) as? File
+    /**
+     * The members decoded ahead for one archive, taken one by one by [spillEntry] when the pipeline reads them.
+     *
+     * NeoEmu (2026-12-16): taking a member used to block in silence until its worker finished decoding
+     * it - the screen kept showing the previous small member of a Samsung AP tar (`sboot.bin.lz4`)
+     * while `system.img.lz4` decoded for minutes, and cancel did nothing until the decode ended.
+     * The wait now reports what it is waiting for and polls the cancel flag (see [UnpackPool.take]).
+     */
+    private inner class Prefetch(val pool: UnpackPool) {
+        fun take(key: String): File? {
+            val label = key.substringAfterLast('/')
+            val started = System.currentTimeMillis()
+            var logged = false
+            return pool.take(key) {
+                if (cancelled) throw IOException("cancelled")
+                val waited = (System.currentTimeMillis() - started) / 1000
+                if (!logged && waited >= 5) {
+                    logged = true
+                    log("import: waiting for $label (decoding ahead, ${waited}s)")
+                }
+                byteProgress(R.string.imp_unpacking, "$label (${waited}s)", -1, -1, -1f, force = true)
+            } as? File
+        }
         fun close() = pool.close()
     }
 
@@ -1620,27 +1701,36 @@ class Importer(
         data class Job(val key: String, val plain: String, val offset: Long, val size: Long)
         val jobs = ArrayList<Job>()
         val seen = HashSet<String>()
-        runCatching {
-            TarArchiveInputStream(streamOf(under), "UTF-8").use { tar ->
-                while (true) {
-                    if (cancelled) throw IOException("cancelled")
-                    val e = tar.nextEntry ?: break
-                    if (!e.isFile || e.isSymbolicLink || e.isLink) continue
-                    val n = e.name.removePrefix("./").trimStart('/')
-                    val base = PartitionNames.stripOdinMd5(n.substringAfterLast('/'))
-                    if (!base.endsWith(".lz4", true) || e.size < PREFETCH_MIN) continue
-                    if (plan != null && n in plan.skip) continue
-                    val plain = base.dropLast(4)
-                    val bare = PartitionNames.bareOk(n, e.size)
-                    val wanted = isSystemImageName(plain, bare) || isVendorName(plain, bare) ||
-                        isExtraName(plain, bare) || isOemName(plain, bare) || PartitionNames.isSuper(plain, bare)
-                    if (!wanted || inSystemDump(n)) continue
-                    if (!seen.add(n)) { jobs.removeAll { it.key == n }; continue }
-                    jobs.add(Job(n, plain, tar.bytesRead, e.size))
-                    if (jobs.size >= PREFETCH_MAX) break
-                }
+        // NeoEmu (2026-12-16): the headers are read by seeking ([TarScan]), not by walking a tar
+        // stream past every member's data. The stream walk pumped the whole AP tar (gigabytes, no
+        // progress, no cancel check inside the skip) before the import loop even started.
+        val scanned = runCatching {
+            TarScan.scan(under) { e ->
+                if (cancelled) throw IOException("cancelled")
+                byteProgress(R.string.imp_extracting, e.name.substringAfterLast('/'), e.dataOffset, under.size)
             }
         }.onFailure { if (cancelled) throw it; log("tar decode-ahead skipped: ${it.message ?: it.javaClass.simpleName}"); return null }
+            .getOrNull()
+        if (scanned == null) {
+            log("tar decode-ahead skipped: tar headers not understood")
+            return null
+        }
+        for (e in scanned) {
+            if (cancelled) throw IOException("cancelled")
+            if (!e.isFile || e.isSymbolicLink || e.isLink) continue
+            val n = e.name.removePrefix("./").trimStart('/')
+            val base = PartitionNames.stripOdinMd5(n.substringAfterLast('/'))
+            if (!base.endsWith(".lz4", true) || e.size < PREFETCH_MIN) continue
+            if (plan != null && n in plan.skip) continue
+            val plain = base.dropLast(4)
+            val bare = PartitionNames.bareOk(n, e.size)
+            val wanted = isSystemImageName(plain, bare) || isVendorName(plain, bare) ||
+                isExtraName(plain, bare) || isOemName(plain, bare) || PartitionNames.isSuper(plain, bare)
+            if (!wanted || inSystemDump(n)) continue
+            if (!seen.add(n)) { jobs.removeAll { it.key == n }; continue }
+            jobs.add(Job(n, plain, e.dataOffset, e.size))
+            if (jobs.size >= PREFETCH_MAX) break
+        }
         if (jobs.size < 2) return null
         val threads = when {
             tmp.usableSpace > PREFETCH_ROOMY -> minOf(UnpackPool.workers(), 4)
@@ -1655,7 +1745,8 @@ class Importer(
             val ext = ExtentSource(under, listOf(j.offset to j.size))
             spill(ArcStreams.lz4Any(streamOf(ext)), j.plain, -1)
         }
-        log("import: unpacking ${chosen.size} lz4 partition image(s) of the tar on $threads threads")
+        log("import: unpacking ${chosen.size} lz4 partition image(s) of the tar on $threads threads: " +
+            chosen.joinToString { "${it.plain} (${it.size shr 20} MB)" })
         return Prefetch(pool)
     }
 
@@ -2349,7 +2440,23 @@ class Importer(
      */
     private fun planStreamArchive(open: () -> org.apache.commons.compress.archivers.ArchiveInputStream<*>, under: RandomSource?): ArchivePlan? {
         val members = ArrayList<Member>()
-        open().use { a ->
+        // NeoEmu (2026-12-16): a tar that can be read in place is listed by its headers alone
+        // ([TarScan] seeks header to header). Listing it through a tar stream walked past every
+        // member's data - a Samsung AP tar is gigabytes of `.img.lz4` - with no progress shown and
+        // no cancel check inside the skip, before the import loop started.
+        val scanned = if (under != null) TarScan.scan(under) { e ->
+            if (cancelled) throw IOException("cancelled")
+            byteProgress(R.string.imp_extracting, e.name.substringAfterLast('/'), e.dataOffset, under.size)
+        } else null
+        if (scanned != null) {
+            log("import: tar scan: ${scanned.size} member(s), ${under!!.size shr 20} MB")
+            scanned.forEachIndexed { idx, e ->
+                if (!e.isFile || e.isSymbolicLink || e.isLink) return@forEachIndexed
+                val n = e.name.removePrefix("./").trimStart('/')
+                if (n.isEmpty()) return@forEachIndexed
+                members.add(Member(n, n, e.size, idx, e.dataOffset))
+            }
+        } else open().use { a ->
             var i = 0
             while (true) {
                 if (cancelled) throw IOException("cancelled")
@@ -2530,6 +2637,19 @@ class Importer(
     private fun importZipTar(zip: ZipFile, e: ZipArchiveEntry, base: String, depth: Int) {
         val gz = base.endsWith("gz", true)
         val ch = zipChannel
+        // NeoEmu (2026-12-16): a Samsung AP_*.tar.md5 inside the firmware zip is the long silent
+        // stretch of the import (inflate it once to a temp file, then scan and read it). Log it with
+        // its size, and keep the progress label short: the full AP name pushed the "(x / y MB)" part
+        // off the import card, so a moving import looked frozen on the file name.
+        val short = when {
+            base.startsWith("AP_", true) -> "AP tar.md5"
+            base.startsWith("BL_", true) -> "BL tar.md5"
+            base.startsWith("CP_", true) -> "CP tar.md5"
+            base.startsWith("CSC_", true) || base.startsWith("HOME_CSC_", true) -> "CSC tar.md5"
+            else -> base
+        }
+        log("import: tar in zip: $base (${e.size shr 20} MB, method ${e.method})")
+        onProgress(lt(R.string.imp_extracting, short), -1f)
         if (!gz && e.method == ZipArchiveEntry.STORED && ch != null) {
             runCatching { zip.getRawInputStream(e).close() } // works out dataOffset
             if (e.dataOffset > 0) {
@@ -2544,7 +2664,9 @@ class Importer(
             // Spilling it once and reading it in place makes the listing a header seek and the images extent reads;
             // one inflate plus a temp write replaces two inflates of several gigabytes. Only when the disk clearly
             // has room for the temp copy next to the guest tree being built.
-            val t = zip.getInputStream(e).use { spill(ImportIo.buffered(it), base, e.size) }
+            log("import: unpacking $short to a temp file (${e.size shr 20} MB) so it can be read in place")
+            val t = zip.getInputStream(e).use { spill(ImportIo.buffered(it), base, e.size, progressLabel = short) }
+            log("import: unpacked $short (${t.length() shr 20} MB)")
             try {
                 FileChannel.open(t.toPath(), StandardOpenOption.READ).use { c ->
                     val src = ChannelSource(c)
@@ -2553,6 +2675,8 @@ class Importer(
             } finally { deleteTree(t.parentFile ?: t) }
             return
         }
+        if (!gz && e.size > (64L shl 20))
+            log("import: $short is streamed, not unpacked first (free space ${tmp.usableSpace shr 20} MB)")
         zip.getInputStream(e).use { s ->
             if (gz) importCompressed(ArcStreams.gzip(s), base, depth + 1)
             else importTarStream(s, base, depth + 1, reopen = { zip.getInputStream(e) })
@@ -3484,6 +3608,12 @@ class Importer(
     /** [under]: the tar itself as a random-access source, when [s] reads it from its first byte (a tar that is the
      *  file being imported, not one inside a compressed stream or another archive) */
     private fun importTarStream(s: InputStream, name: String, depth: Int, under: RandomSource? = null, reopen: (() -> InputStream)? = null) {
+        // NeoEmu (2026-12-16): say which tar is being read and how big it is before the plan scan and
+        // the decode-ahead scan run - both used to be silent, so a Samsung AP tar sat on the previous
+        // log line ("import: opening ...zip") for the whole scan and read as a hang.
+        val tarBase = name.substringAfterLast('/').substringAfterLast('\\')
+        log("import: reading tar $tarBase" + (under?.let { " (${it.size shr 20} MB, in place)" } ?: " (stream)"))
+        onProgress(lt(R.string.imp_extracting, tarBase), -1f)
         // vendor.tar, product.tar, system_ext.tar, odm.tar ...: the files of one partition. [partGroup] is that partition when the
         // tar carries files for it (they are filed under its mount); system, boot and recovery tars hold system/ files or images
         // and are read by the rules below.
@@ -3494,7 +3624,12 @@ class Importer(
         // (a TWRP .win backup is a tar of the files of one partition, never of images)
         val plan = if (partGroup != null || name.endsWith(".win", true)) null else when {
             under != null -> planSafely { planStreamArchive({ TarArchiveInputStream(streamOf(under), "UTF-8") }, under) }
-            reopen != null -> planSafely { planStreamArchive({ TarArchiveInputStream(reopen(), "UTF-8") }, null) }
+            // a tar that can only be streamed is listed by pumping through it once: that pass reports
+            // its bytes and polls cancel instead of sitting on the previous message (ProgressStream)
+            reopen != null -> planSafely {
+                log("import: scanning tar $tarBase for the partition plan (stream)")
+                planStreamArchive({ TarArchiveInputStream(ImportIo.buffered(ProgressStream(reopen(), { tarBase })), "UTF-8") }, null)
+            }
             else -> null
         }
         val dropSystem = plan?.dropSystemFolder == true
@@ -3508,7 +3643,11 @@ class Importer(
         // (see streamOf), but a tar inside a zip entry or inside another archive did not, so every record cost an inflate
         // call on a 512-byte buffer; a buffered view of the source (or the source itself when it is already buffered)
         // takes that out of the path.
-        val tar = TarArchiveInputStream(ImportIo.buffered(s), "UTF-8")
+        // NeoEmu (2026-12-16): the stream is wrapped so every byte the reader moves - a member being
+        // decoded, a small member read whole, an unmatched member pumped past inside nextEntry -
+        // reports progress under the current member's name and polls cancel (see ProgressStream).
+        var tarLabel = tarBase
+        val tar = TarArchiveInputStream(ImportIo.buffered(ProgressStream(s, { tarLabel }, under?.size ?: -1)), "UTF-8")
         val outerTarPrefetch = tarPrefetching
         val mineTarPrefetch = if (under != null && partGroup == null && !name.endsWith(".win", true))
             runCatching { startTarPrefetch(under, plan) }.getOrNull() else null
@@ -3537,6 +3676,15 @@ class Importer(
             val bare = e.isFile && !e.isSymbolicLink && !e.isLink && PartitionNames.bareOk(n, e.size)
             // дерево rootfs целиком (system/, data/, dev/, …)
             if (fullRoot == null && ((n == "system" && !e.isFile) || n.startsWith("system/") || n.startsWith("init.rc") || n.startsWith("default.prop"))) fullRoot = true
+            // NeoEmu (2026-12-16): progress used to be reported only after a member was done, so the
+            // screen showed the previous member while this one was decoded or pumped past. Say the
+            // member's name and size as it starts; the stream wrapper keeps the byte count moving.
+            tarLabel = base
+            if (e.isFile && e.size >= (1L shl 20)) {
+                // top-level members only in the log: an AP tar has a few dozen, a rootfs tar thousands
+                if ('/' !in n) log("tar: $n (${e.size shr 20} MB)")
+                byteProgress(R.string.imp_extracting, base, tar.bytesRead, under?.size ?: -1, -1f, force = true)
+            }
             when {
                 // a file of the partition a vendor.tar / system_ext.tar ... stands for (its images, at the top level, go on below)
                 partGroup != null && !(('/' !in n) && PartitionChoice.imageGroup(base, bare, lz4Names = true) != null) -> {
