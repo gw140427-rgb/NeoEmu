@@ -221,6 +221,7 @@ private fun HomeWithTabs(model: LibraryModel) {
 fun Library(model: LibraryModel) {
     val images by model.images.collectAsState()
     val imp by model.import.collectAsState()
+    val romNote by model.romNote.collectAsState()
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var activeVmIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -599,6 +600,15 @@ fun Library(model: LibraryModel) {
             onNew = { openNewFolder(img.id); moveFor = null })
     }
     if (help) HelpDialog(onDismiss = { help = false })
+    // the note of an imported VM archive: shown once, when the import is done (it is cleared from the saved VM at that point)
+    romNote?.let { note ->
+        AlertDialog(
+            onDismissRequest = model::dismissRomNote,
+            title = { Text(stringResource(R.string.vm_rom_note)) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(note) } },
+            confirmButton = { TextButton(onClick = model::dismissRomNote) { Text(stringResource(R.string.ok)) } },
+        )
+    }
     if (!newHome && addMenu) AddSheet(images, onDismiss = { addMenu = false },
         onImport = { addMenu = false; pick.launch(arrayOf("*/*")) },
         onCatalog = { addMenu = false; ctx.startActivity(Intent(ctx, RomCatalogActivity::class.java)) },
@@ -831,19 +841,41 @@ private fun StorageAccessCard() {
         life.lifecycle.addObserver(obs)
         onDispose { life.lifecycle.removeObserver(obs) }
     }
-    if (granted) return
+    var ignored by remember { mutableStateOf(app.aemu.AppPrefs.storageWarningIgnored(ctx)) }
+    var confirmIgnore by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (granted || ignored) return
+    if (confirmIgnore) {
+        AlertDialog(
+            onDismissRequest = { confirmIgnore = false },
+            title = { Text(stringResource(R.string.storage_ignore_title)) },
+            text = { Text(stringResource(R.string.storage_ignore_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    app.aemu.AppPrefs.setStorageWarningIgnored(ctx, true)
+                    confirmIgnore = false
+                    ignored = true
+                }) { Text(stringResource(R.string.phantom_ignore)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmIgnore = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
     Card(modifier = Modifier.padding(bottom = 12.dp), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
         Column(Modifier.padding(20.dp)) {
             Text(stringResource(R.string.storage_title), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(stringResource(R.string.storage_text), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(12.dp))
-            Button(onClick = {
-                runCatching {
-                    ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        android.net.Uri.parse("package:${ctx.packageName}")))
-                }.onFailure { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
-            }) { Text(stringResource(R.string.allow)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { confirmIgnore = true }) { Text(stringResource(R.string.phantom_ignore)) }
+                Button(onClick = {
+                    runCatching {
+                        ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            android.net.Uri.parse("package:${ctx.packageName}")))
+                    }.onFailure { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                }) { Text(stringResource(R.string.allow)) }
+            }
         }
     }
 }
@@ -920,7 +952,10 @@ private fun ImportCard(s: ImportState, onCancel: () -> Unit, onDismiss: () -> Un
                     if (s.progress in 0f..1f) LinearWavyProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
                     else LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    Text(s.step, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // "Unpacking <file>\n<N / M MB>": the name may be long and is cut, the amount below it always shows
+                    val stepLines = s.step.split('\n', limit = 2)
+                    Text(stepLines[0], style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (stepLines.size > 1) Text(stepLines[1], style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
                 s.done != null -> {
                     Text("${s.done.name} · ${s.done.displayVersion} · ${s.done.skin}", style = MaterialTheme.typography.bodyMedium)

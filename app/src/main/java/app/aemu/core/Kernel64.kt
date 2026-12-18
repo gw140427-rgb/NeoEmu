@@ -217,13 +217,21 @@ enum class Kernel64(
 ) {
     // Android 5.0: starts as kernel 23
     A5_0("21", 21..21, registeredNetwork = true, eglCfgTags = true, trafficAccounting = true, treble = false, eglDir = "system/lib64/egl", gles = "1", absentFeatures = emptyList(),
-        standInServices = mapOf("Exynos.HWCService" to "system/lib64/libsurfaceflinger.so", "SveService" to "system/lib64/libgui.so"),
-        procFiles = mapOf("asound/cards" to "--- no soundcards ---\n")),
+        standInServices = mapOf(
+            "Exynos.HWCService" to "system/lib64/libsurfaceflinger.so#Exynos.HWCService",
+            "SveService" to "system/lib64/libgui.so,system/lib64/libsveclient.so,system/lib64/libsurfaceflinger.so,system/app/sveservice/sveservice.apk#SveService",
+            "display.qservice" to "system/lib64/libgui.so,system/lib64/libdisplayconfig.so,system/lib64/libqservice.so,system/lib64/libsurfaceflinger.so,system/lib64/libservices.qti.so#display.qservice"),
+        procFiles = mapOf("asound/cards" to "--- no soundcards ---\n",
+            "wakelocks" to "name\tcount\texpire_count\twake_count\tactive_since\ttotal_time\tsleep_time\tmax_time\tlast_change\n" +
+                "aemu-idle\t1\t0\t0\t0\t1000000\t0\t1000000\t0\n")),
     // Android 5.1: starts as kernel 23. A board's own infrared HAL (consumerir.<board>.so) is set aside with the other
     // vendor HALs, and 5.1 takes "feature declared, HAL missing" for fatal.
     A5_1("22", 22..22, gpuBridge64 = true, gpuBridgeMode = "2", registeredNetwork = true, dnsLayoutProbe = true, exynosHandles = true, wideAudioFormat = true, bootImageInCache = true, ethernetStandIn = true, eglCfgTags = true, taskMapsIsSelfMaps = true, trafficAccounting = true, treble = false, eglDir = "system/lib64/egl", gles = "1",
         absentFeatures = listOf("consumerir"),
-        standInServices = mapOf("Exynos.HWCService" to "system/lib64/libsurfaceflinger.so", "SveService" to "system/lib64/libgui.so"),
+        standInServices = mapOf(
+            "Exynos.HWCService" to "system/lib64/libsurfaceflinger.so#Exynos.HWCService",
+            "SveService" to "system/lib64/libgui.so,system/lib64/libsveclient.so,system/lib64/libsurfaceflinger.so,system/app/sveservice/sveservice.apk#SveService",
+            "display.qservice" to "system/lib64/libgui.so,system/lib64/libdisplayconfig.so,system/lib64/libqservice.so,system/lib64/libsurfaceflinger.so,system/lib64/libservices.qti.so#display.qservice"),
         sysFiles = mapOf(
             "power/cpufreq_table" to "1500000 1400000 1300000 1200000 1100000 1000000 900000 800000 700000 600000 500000 400000\n",
             "devices/14ac0000.mali/dvfs_table" to "772 700 600 544 420 350 266\n",
@@ -231,48 +239,77 @@ enum class Kernel64(
                 "1552000 1456000 1264000 1068000 828000 676000 543000 416000 348000 276000\n",
             "devices/platform/exynos5-devfreq-mif/devfreq/exynos5-devfreq-mif/available_frequencies" to
                 "825000 728000 633000 543000 413000 275000 206000 165000 138000\n"),
-        procFiles = mapOf("asound/cards" to "--- no soundcards ---\n")),
+        procFiles = mapOf("asound/cards" to "--- no soundcards ---\n",
+            "wakelocks" to "name\tcount\texpire_count\twake_count\tactive_since\ttotal_time\tsleep_time\tmax_time\tlast_change\n" +
+                "aemu-idle\t1\t0\t0\t0\t1000000\t0\t1000000\t0\n")),
     // Android 6.0
-    A6("23", 23..23, gpuBridge32 = "libGLES.so", gpuBridge32Open = true, gpuBridge64 = true, gpuBridgeMode = "3", registeredNetwork = true, exynosHandles = true, irFollowsHal = true, wideAudioFormat = true, xmlSettings = true, bootImageInCache = true, ethernetStandIn = true, treble = false, eglDir = "system/lib64/egl", gles = "1", absentFeatures = emptyList(),
-        standInServices = mapOf("Exynos.HWCService" to "system/lib64/libsurfaceflinger.so", "SveService" to "system/lib64/libgui.so"),
+    A6("23", 23..23, gpuBridge32 = "libGLES.so", gpuBridge32Open = true, gpuBridge64 = true, gpuBridgeMode = "3", registeredNetwork = true, exynosHandles = true, qcomHandles = true, irFollowsHal = true, wideAudioFormat = true, xmlSettings = true, bootImageInCache = true, ethernetStandIn = true, treble = false, eglDir = "system/lib64/egl", gles = "1", absentFeatures = emptyList(),
+        standInServices = mapOf(
+            "Exynos.HWCService" to "system/lib64/libsurfaceflinger.so#Exynos.HWCService",
+            "SveService" to "system/lib64/libgui.so,system/lib64/libsveclient.so,system/lib64/libsurfaceflinger.so,system/app/sveservice/sveservice.apk#SveService",
+            "display.qservice" to "system/lib64/libgui.so,system/lib64/libdisplayconfig.so,system/lib64/libqservice.so,system/lib64/libsurfaceflinger.so,system/lib64/libservices.qti.so#display.qservice"),
         // Qualcomm's boot animation (MIUI 9) reads the list of sound cards and takes a missing file for an open one
         // (it dies at once and the boot goes on without an animation); the phone's own list is not readable
-        procFiles = mapOf("asound/cards" to "--- no soundcards ---\n"),
+        procFiles = mapOf("asound/cards" to "--- no soundcards ---\n",
+            "wakelocks" to "name\tcount\texpire_count\twake_count\tactive_since\ttotal_time\tsleep_time\tmax_time\tlast_change\n" +
+                "aemu-idle\t1\t0\t0\t0\t1000000\t0\t1000000\t0\n"),
         // The storage the engine's vold announces is an emulated one. A firmware that kept the SDK emulator's
         // init.goldfish.rc (TouchWiz) declares the primary storage physical there, and its storage service then
         // never mounts the emulated volume: no /sdcard for the apps.
         props = mapOf("ro.vold.primary_physical" to "0")),
     // Android 7.0: starts as kernel 23
-    A7_0("24", 24..24, gpuBridge64 = true, gpuBridgeMode = "2", bridgeAsEmulation = true, registeredNetwork = true, qcomHandles = true, irFollowsHal = true, xmlSettings = true, treble = false, eglDir = "system/lib64/egl", gles = "1", absentFeatures = emptyList(),
+    A7_0("24", 24..24, gpuBridge64 = true, gpuBridgeMode = "2", bridgeAsEmulation = true, registeredNetwork = true, qcomHandles = true, exynosHandles = true, irFollowsHal = true, xmlSettings = true, treble = false, eglDir = "system/lib64/egl", gles = "1", absentFeatures = emptyList(),
         eglName = "emulation",
-        standInServices = mapOf("Exynos.HWCService" to "system/lib64/libsurfaceflinger.so", "SveService" to "system/lib64/libgui.so"),
-        procFiles = mapOf("asound/cards" to "--- no soundcards ---\n")),
+        standInServices = mapOf(
+            "Exynos.HWCService" to "system/lib64/libsurfaceflinger.so#Exynos.HWCService",
+            "SveService" to "system/lib64/libgui.so,system/lib64/libsveclient.so,system/lib64/libsurfaceflinger.so,system/app/sveservice/sveservice.apk#SveService",
+            "display.qservice" to "system/lib64/libgui.so,system/lib64/libdisplayconfig.so,system/lib64/libqservice.so,system/lib64/libsurfaceflinger.so,system/lib64/libservices.qti.so#display.qservice"),
+        procFiles = mapOf("asound/cards" to "--- no soundcards ---\n",
+            "wakelocks" to "name\tcount\texpire_count\twake_count\tactive_since\ttotal_time\tsleep_time\tmax_time\tlast_change\n" +
+                "aemu-idle\t1\t0\t0\t0\t1000000\t0\t1000000\t0\n")),
     // Android 7.1: starts as kernel 23
-    A7_1("25", 25..25, gpuBridge64 = true, gpuBridgeMode = "1", bridgeAsEmulation = true, registeredNetwork = true, qcomHandles = true, irFollowsHal = true, xmlSettings = true, treble = false, eglDir = "system/lib64/egl", gles = "1", absentFeatures = emptyList(),
+    A7_1("25", 25..25, gpuBridge64 = true, gpuBridgeMode = "1", bridgeAsEmulation = true, registeredNetwork = true, qcomHandles = true, exynosHandles = true, irFollowsHal = true, xmlSettings = true, treble = false, eglDir = "system/lib64/egl", gles = "1", absentFeatures = emptyList(),
         eglName = "emulation",
-        standInServices = mapOf("Exynos.HWCService" to "system/lib64/libsurfaceflinger.so", "SveService" to "system/lib64/libgui.so"),
-        procFiles = mapOf("asound/cards" to "--- no soundcards ---\n"),
+        standInServices = mapOf(
+            "Exynos.HWCService" to "system/lib64/libsurfaceflinger.so#Exynos.HWCService",
+            "SveService" to "system/lib64/libgui.so,system/lib64/libsveclient.so,system/lib64/libsurfaceflinger.so,system/app/sveservice/sveservice.apk#SveService",
+            "display.qservice" to "system/lib64/libgui.so,system/lib64/libdisplayconfig.so,system/lib64/libqservice.so,system/lib64/libsurfaceflinger.so,system/lib64/libservices.qti.so#display.qservice"),
+        procFiles = mapOf("asound/cards" to "--- no soundcards ---\n",
+            "wakelocks" to "name\tcount\texpire_count\twake_count\tactive_since\ttotal_time\tsleep_time\tmax_time\tlast_change\n" +
+                "aemu-idle\t1\t0\t0\t0\t1000000\t0\t1000000\t0\n"),
         // The first boot runs dex2oat over every app that came without compiled code (Google's apps on Xperia), one
         // by one, and the 32-bit ones through the translator: minutes on the boot screen. Verification is left to
         // ART at run time.
         props = mapOf("pm.dexopt.first-boot" to "verify-at-runtime", "pm.dexopt.boot" to "verify-at-runtime")),
     // Android 8.0: starts as kernel 27
-    A8_0("26", 26..26, gpuBridge64 = true, qcomHandles = true, bridgeAsEmulation = true, emulationDir = "system/lib64/egl", navBarRequired = true, audioPolicyXml = true, webViewSingleProcess = true, registeredNetwork = true, treble = true, eglDir = "vendor/lib64/egl", gles = "2",
+    A8_0("26", 26..26, gpuBridge64 = true, qcomHandles = true, exynosHandles = true, bridgeAsEmulation = true, emulationDir = "system/lib64/egl", navBarRequired = true, audioPolicyXml = true, webViewSingleProcess = true, registeredNetwork = true, treble = true, eglDir = "vendor/lib64/egl", gles = "2",
         absentFeatures = listOf("consumerir", "fingerprint", "nfc", "nfc.hce", "nfc.hcef"), trafficAccounting = true, noQemuPipe = true,
+        // TouchWiz on Exynos, as on 5.0-7.1: without the display HAL's service SurfaceFlinger waits seconds for it each
+        // time it looks it up, and hardly any frame gets to the screen (SM-G930F, 8.0).
+        standInServices = mapOf(
+            "Exynos.HWCService" to "system/lib64/libsurfaceflinger.so#Exynos.HWCService",
+            "SveService" to "system/lib64/libgui.so,system/lib64/libsveclient.so,system/lib64/libsurfaceflinger.so,system/app/sveservice/sveservice.apk#SveService",
+            "display.qservice" to "system/lib64/libgui.so,system/lib64/libdisplayconfig.so,system/lib64/libqservice.so,system/lib64/libsurfaceflinger.so,system/lib64/libservices.qti.so#display.qservice"),
         // 8.0's Skia pipeline of hwui is experimental and stops system_server with "GL errors!" (SkiaOpenGLPipeline):
         // 8.0 draws with its OpenGL pipeline
         // (a Pixel 2 image says ro.cp_system_other_odex=1: PackageManagerService then asks init to copy its second slot's
         // preopt files, waits 100 s for "sys.cppreopt=finished" that nothing here answers and ends in Slog.wtf "cppreopt did
         // not finish!", as on 15+)
-        props = mapOf("ro.treble.enabled" to "false", "debug.hwui.renderer" to "opengl", "ro.cp_system_other_odex" to "0"),
+        // Property protocol 2, as on 8.1 and later: the old one cannot carry a name over 31 characters, SystemProperties.set
+        // throws, and system_server dies (Samsung SM-G930F: BluetoothManagerService at boot phase 550, zygote 137).
+        props = mapOf("ro.treble.enabled" to "false", "debug.hwui.renderer" to "opengl", "ro.cp_system_other_odex" to "0",
+            "ro.property_service.version" to "2"),
         // BatteryStatsImpl reads the kernel's wakelocks from /proc/wakelocks, then /d/wakeup_sources; the phone's kernel has
         // neither for the guest, so KernelWakelockReader ends in Slog.wtf "neither /proc/wakelocks nor /d/wakeup_sources exists".
         // system_server posts that WTF to the ActivityManager thread, whose dropbox code reads Settings before
         // InstallSystemProviders: that thread loads SettingsProvider itself (first boot: dex2oat of SettingsProvider.apk
         // runs under it) while the main thread installs a second instance, both set up the same settings state and
-        // system_server dies ("cannot interact with a closed instance", zygote 137). An empty table (the header line the
-        // reader skips) means "no wakelocks" and no WTF.
-        procFiles = mapOf("wakelocks" to "name\tcount\texpire_count\twake_count\tactive_since\ttotal_time\tsleep_time\tmax_time\tlast_change\n"),
+        // system_server dies ("cannot interact with a closed instance", zygote 137).
+        // Modified for AEmulator Plus (2026-12-10): like 8.1 below, an empty header-only table still makes BatteryStatsImpl
+        // report "All kernel wakelocks had time of zero" (seen on SM-G930U 8.0); one idle row with a non-zero count and
+        // total_time avoids that path too.
+        procFiles = mapOf("wakelocks" to "name\tcount\texpire_count\twake_count\tactive_since\ttotal_time\tsleep_time\tmax_time\tlast_change\n" +
+            "aemu-idle\t1\t0\t0\t0\t1000000\t0\t1000000\t0\n"),
         // The engine's codec service is the 64-bit one of the emulator image, whose codec library a phone's system of
         // 8.0 has only as a 32-bit build: a firmware with its own vendor side keeps its own (32-bit) service.
         firmwareOwn = listOf("vendor#bin#hw#android.hardware.media.omx@1.0-service", "vendor#etc#init#android.hardware.media.omx@1.0-service.rc",
@@ -285,7 +322,7 @@ enum class Kernel64(
         // kernel under vendor/lib64: the guest linker's search path is /vendor/lib64 first, and neither LD_LIBRARY_PATH
         // nor AEMU64_LIBPATH of a service is read by 8.0's runner)
     // Android 8.1
-    A8_1("27", 27..27, gpuBridge64 = true, bridgeAsEmulation = true, qcomHandles = true, webViewSingleProcess = true, registeredNetwork = true, treble = true, eglDir = "vendor/lib64/egl", gles = "2",
+    A8_1("27", 27..27, gpuBridge64 = true, bridgeAsEmulation = true, qcomHandles = true, exynosHandles = true, webViewSingleProcess = true, registeredNetwork = true, treble = true, eglDir = "vendor/lib64/egl", gles = "2",
         // MIUI's system_server reads the panel colour from the touch controller's lockdown bytes before anything else
         // and dies closing the reader it never opened when the file is not there
         // (and, as on 8.0 above: BatteryStatsImpl's KernelWakelockReader posts Slog.wtf "neither /proc/wakelocks nor
@@ -323,9 +360,12 @@ enum class Kernel64(
     // ones of kernel 27 (copied, so that the two can part), and the system finds its copy of their libraries by the
     // VNDK version the vendor side declares.
     A9("28", 28..28, gpuBridge64 = true, webView64 = true, bridgeAsEmulation = true, qcomHandles = true, exynosHandles = true, webViewSingleProcess = true, registeredNetwork = true, treble = true, eglDir = "vendor/lib64/egl", gles = "2",
-        // (MIUI's system_server and the touch controller's lockdown bytes: as on 8.1)
-        procFiles = mapOf("tp_lockdown_info" to "4636320131320200\n"),
-        absentFeatures = listOf("consumerir", "fingerprint", "nfc", "nfc.hce", "nfc.hcef"), trafficAccounting = true, noQemuPipe = true, binderVold = true,
+        // (MIUI's system_server and the touch controller's lockdown bytes, and BatteryStatsImpl's /proc/wakelocks
+        // idle row so KernelWakelockReader does not post Slog.wtf during system_server boot: as on 8.0/8.1)
+        procFiles = mapOf("tp_lockdown_info" to "4636320131320200\n",
+            "wakelocks" to "name\tcount\texpire_count\twake_count\tactive_since\ttotal_time\tsleep_time\tmax_time\tlast_change\n" +
+                "aemu-idle\t1\t0\t0\t0\t1000000\t0\t1000000\t0\n"),
+        absentFeatures = listOf("consumerir", "fingerprint", "nfc", "nfc.hce", "nfc.hcef", "bluetooth", "bluetooth_le"), trafficAccounting = true, noQemuPipe = true, binderVold = true,
         // (property protocol 2 and unpack-only first boot: a vendor's firmware needs them as on 8.1)
         props = mapOf("ro.treble.enabled" to "false", "ro.property_service.version" to "2",
             "pm.dexopt.first-boot" to "extract", "pm.dexopt.boot" to "extract"),
@@ -350,7 +390,7 @@ enum class Kernel64(
         firmwareAside = listOf("vendor#lib64#hw#android.hardware.keymaster@3.0-impl-qti.so", "vendor#lib64#hw#android.hardware.gatekeeper@1.0-impl-qti.so",
             "vendor#lib#hw#android.hardware.keymaster@3.0-impl-qti.so", "vendor#lib#hw#android.hardware.gatekeeper@1.0-impl-qti.so")),
     // Android 10: starts as kernel 28 (the 8.1 vendor side under a generic system image)
-    A10("29", 29..29, gpuBridge64 = true, webView64 = true, qcomHandles = true, derivedIdentity = true, oneIncludePolicy = true, webViewSingleProcess = true, registeredNetwork = true, treble = true, eglDir = "vendor/lib64/egl", gles = "2",
+    A10("29", 29..29, gpuBridge64 = true, webView64 = true, qcomHandles = true, exynosHandles = true, derivedIdentity = true, oneIncludePolicy = true, webViewSingleProcess = true, registeredNetwork = true, treble = true, eglDir = "vendor/lib64/egl", gles = "2",
         absentFeatures = listOf("consumerir", "fingerprint", "nfc", "nfc.hce", "nfc.hcef", "bluetooth", "bluetooth_le"), trafficAccounting = true, noQemuPipe = true, binderVold = true,
         // netd of 10 waits for the eBPF loader, which has nothing to load into the phone's kernel from here: the
         // programs are declared loaded, and the device as one that shipped with 8.1 (as its vendor side says), for
@@ -439,7 +479,8 @@ enum class Kernel64(
     // (performance, misc, charger, ...) in /odm/etc/vintf/manifest and none of their services run here, so every client blocks in
     // getService() ("Waited one second for vendor.oplus.hardware.performance@1.0::IPerformance/default", "...misc@1.0::IOplusMisc/default")
     // and the boot never gets past waiting for HALs. The odm fragments go aside as on 14+.
-    A12("31", 31..31, odmManifestFragmentsAside = true, derivedIdentity = true, gpuBridge64 = true, oneIncludePolicy = true, webViewSingleProcess = true, registeredNetwork = true, treble = true, eglDir = "vendor/lib64/egl", gles = "2",
+    // WebView renderers are processes of their own, as on a phone (V8 then does not put writable code into the app);
+    A12("31", 31..31, odmManifestFragmentsAside = true, derivedIdentity = true, gpuBridge64 = true, oneIncludePolicy = true, registeredNetwork = true, treble = true, eglDir = "vendor/lib64/egl", gles = "2",
         absentFeatures = listOf("consumerir", "fingerprint", "nfc", "nfc.hce", "nfc.hcef", "bluetooth", "bluetooth_le"), trafficAccounting = true, noQemuPipe = true, binderVold = true,
         // (12 has no VNDK 27 any more: the 8.1 vendor side links against the oldest one there is)
         props = mapOf("ro.treble.enabled" to "false", "bpf.progs_loaded" to "1", "ro.product.first_api_level" to "27", "debug.stagefright.c2inputsurface" to "1",
