@@ -5869,6 +5869,7 @@ class GuestVm(val ctx: Context, val img: GuestImage, val lowPowerBoot: Boolean =
                     String(b, Charsets.ISO_8859_1).contains(text)
                 }
             }.getOrDefault(false)
+        }
 
     private fun killZygoteChildren(): Int {
         val marker = "/images/${img.id}/"
