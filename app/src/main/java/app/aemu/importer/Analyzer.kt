@@ -1,12 +1,15 @@
-/* Modified for AEmulator Plus, 2026-10-23: pre-1.0 firmware (LegacyFirmware): old init.rc, sparse build.prop, /sdcard.
+/* Modified for AEmulator Plus, 2026-12-13: Firefox OS (B2G) trees: skin, default screen, see FirefoxOs.
+ * Modified for AEmulator Plus, 2026-10-23: pre-1.0 firmware (LegacyFirmware): old init.rc, sparse build.prop, /sdcard.
  * GPL-3.0; see LICENSE and NOTICE.md. */
 package app.aemu.importer
 
+import app.aemu.core.DefaultResolution
 import app.aemu.core.GuestService
 import app.aemu.core.LegacyFirmware
 import app.aemu.core.ImportWarnings
 import android.content.Context
 import app.aemu.core.Engine
+import app.aemu.core.FirefoxOs
 import app.aemu.core.GuestArch
 import app.aemu.core.LibcPropLayout
 import app.aemu.core.GuestImage
@@ -32,7 +35,9 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
         // isFile is false, and writing the synthesized text through it fails with ENOENT. Drop the link, the text goes in its place.
         if (!buildFile.exists() && java.nio.file.Files.isSymbolicLink(buildFile.toPath())) runCatching { buildFile.delete() }
         val noBuildProp = !buildFile.isFile
-        val buildText = if (noBuildProp) synthBuildProp().also { if (persistBuildProp) buildFile.writeText(it) }
+        // CastOS keeps its build.prop in the ramdisk root, not in /system: that file is the real one
+        val castProps = File(root, "build.prop").takeIf { noBuildProp && app.aemu.core.CastOs.isCastOs(root) && it.isFile }
+        val buildText = if (noBuildProp) (castProps?.readText(Charsets.UTF_8) ?: synthBuildProp()).also { if (persistBuildProp) buildFile.writeText(it) }
             else buildFile.readText(Charsets.UTF_8)
         // (a pre-1.0 build.prop has no version and no product properties: LegacyFirmware fills them, other trees pass unchanged)
         val build = LegacyFirmware.completeBuildProps(PropArea.parseProps(buildText), root)
@@ -60,14 +65,17 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
             "system_ext/etc/build.prop", "system_ext/build.prop", "system/system_ext/etc/build.prop", "system/system_ext/build.prop")) runCatching {
             File(root, n).takeIf { it.isFile }?.let { f -> PropArea.parseProps(f.readText()).forEach { (k, v) -> ident.putIfAbsent(k, v) } }
         }
+        val apiMinor = app.aemu.core.DesktopMode.parseApiMinor(all).let { if (it > 0) it else app.aemu.core.DesktopMode.parseApiMinor(ident) }
         fun product(what: String) = ident["ro.product.$what"]
             ?: listOf("product", "odm", "vendor", "system").firstNotNullOfOrNull { ident["ro.product.$it.$what"]?.takeIf { v -> v.isNotEmpty() } }
         val brand = (product("brand") ?: product("manufacturer") ?: "").replaceFirstChar { it.uppercase() }
         val model = product("model") ?: product("device") ?: "Android"
         for (what in listOf("brand", "manufacturer")) product(what)?.let { ident.putIfAbsent("ro.product.$what", it) }
         // form factor first (Glass/Wear/TV), then the skin; both read the merged identity props
-        val skin = formFactorSkin(ident, api) ?: skin(ident)
-        val abi = all["ro.product.cpu.abi"] ?: "armeabi-v7a"
+        // (a Firefox OS tree says Android 4.0.4 in its build.prop but has no framework: the form-factor and vendor rules below mean nothing for it)
+        val skin = app.aemu.core.CastOs.skin(root) ?: FirefoxOs.skin(root) ?: formFactorSkin(ident, api) ?: skin(ident)
+        // (CastOS says "none")
+        val abi = all["ro.product.cpu.abi"]?.takeIf { it != "none" } ?: "armeabi-v7a"
         // the instruction set comes from the firmware's own ELF files (e_machine), ro.product.cpu.abi is the fallback
         val arch = GuestArch.detect(root, abi)
 
@@ -114,7 +122,7 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
             ?: when { api <= 13 -> "/mnt/sdcard"; api <= 16 -> "/storage/sdcard0"; else -> "/storage/emulated/legacy" }
 
         val warnings = ArrayList<String>()
-        if (noBuildProp) warnings += ImportWarnings.NO_BUILD_PROP
+        if (noBuildProp && castProps == null) warnings += ImportWarnings.NO_BUILD_PROP
         if (rcFiles.isEmpty() && dhdBcp == null && !legacy) warnings += ImportWarnings.NO_BOOT_IMG
         // x86-32 (libqemu_aemuplus_x86.so, 8.0+: libqemu_i386.so) and x86-64 (libqemu_x86_64.so) run; MIPS and anything else the translators cannot run still gets the warning
         if (GuestArch.isUnsupported(root, abi)) warnings += ImportWarnings.notArm(abi)
@@ -122,30 +130,36 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
 
         val density = all["ro.sf.lcd_density"]?.toIntOrNull() ?: 240
         val engine = Engine.forApi(api)
+        // Modified for AEmulator Plus (2026-12-09): the size follows the Android version and the phone's screen (see DefaultResolution)
+        val host = runCatching { DefaultResolution.hostPortrait(ctx) }.getOrDefault(Triple(1080, 2400, 420))
+        val pick = DefaultResolution.pick(api, legacy, host.first, host.second, host.third)
         val baseSettings = when {
+            // Firefox OS: the HVGA screen of the phones it was made for (Gaia 1.x lays out for it and for 480x800)
+            FirefoxOs.isSkin(skin) -> VmSettings(width = FirefoxOs.DEFAULT_WIDTH, height = FirefoxOs.DEFAULT_HEIGHT, density = FirefoxOs.DEFAULT_DENSITY, fbHz = 60, touchHz = 60)
+            // CastOS: a 720p HDMI picture
+            app.aemu.core.CastOs.isSkin(skin) -> VmSettings(width = app.aemu.core.CastOs.DEFAULT_WIDTH, height = app.aemu.core.CastOs.DEFAULT_HEIGHT,
+                density = app.aemu.core.CastOs.DEFAULT_DENSITY, fbHz = 60, touchHz = 60)
             // the 2007 framework was built for 320x480 at 160 dpi and has no other layouts
-            legacy -> VmSettings(width = 320, height = 480, density = 160, fbHz = 60, touchHz = 60)
-            engine == Engine.GB || api < 14 -> VmSettings(width = 480, height = 800, density = 240, fbHz = 60, touchHz = 60)
-            // 540×960 — лучший баланс скорости и чёткости под эмуляцией; поменять можно в настройках
-            density <= 160 -> VmSettings(width = 480, height = 800, density = 240, hostResolution = true)
+            legacy -> VmSettings(width = pick.width, height = pick.height, density = pick.density, fbHz = 60, touchHz = 60)
+            api < 14 -> VmSettings(width = pick.width, height = pick.height, density = pick.density, fbHz = 60, touchHz = 60)
             // a firmware made for a QHD panel (560 dpi and up) may have no layout that fits an hdpi screen: the Galaxy
-            // S6 launcher on 5.x gets a zero-wide item at 540×960/240 and dies in a loop; 720×1280/320 is the smallest
+            // S6 launcher on 5.x gets a zero-wide item at 540x960/240 and dies in a loop; 720x1280/320 is the smallest
             // screen it was checked on
-            density >= 560 -> VmSettings(width = 720, height = 1280, density = 320, hostResolution = true)
+            density >= 560 && (pick.width < 720 || pick.height < 1280) -> VmSettings(width = 720, height = 1280, density = 320)
+            density <= 160 && pick.height > 800 -> VmSettings(width = 480, height = 800, density = 240)
             // MIUI's live icons (Calendar, Weather: fancy_icons in the icon theme) have pictures for 440/480 only and
-            // draw nothing at 240; its phones are xxhdpi, so it gets the phone's own screen
-            skin.startsWith("MIUI") && api >= 21 -> VmSettings(width = 1080, height = 1920, density = 480, hostResolution = true)
-            else -> VmSettings(width = 540, height = 960, density = 240, hostResolution = true)
+            // draw nothing at 240; its phones are xxhdpi
+            skin.startsWith("MIUI") && api >= 21 -> VmSettings(width = pick.width, height = pick.height, density = 480)
+            else -> VmSettings(width = pick.width, height = pick.height, density = pick.density)
         }.let {
-            // #185: TouchWiz and One UI are the skins that depend on the exact native resolution — the maintainer's
-            // own words — so a Trend Lite firmware (480×800 native) must not run at the host phone's screen: at the
-            // host's size the launcher breaks, and the size the user then picks by hand is only reached by luck.
-            // build.prop carries no width/height, only ro.sf.lcd_density, so the density-bucket size above — already
-            // the firmware-appropriate one, see the S6 note — becomes the real guest size, with the firmware's own
-            // density, instead of being replaced by the host's screen at boot (VmActivity follows the host whenever
-            // hostResolution is set). The exact native panel still needs a model→skin table or a manual pick, which
-            // already applies the firmware density (ResolutionPreset.apply).
-            if ((skin == "TouchWiz" || skin.startsWith("One UI")) && it.hostResolution) it.copy(hostResolution = false) else it
+            // NeoEmu (#185): TouchWiz and One UI depend on the exact native resolution, so a Samsung firmware
+            // must not run at the host phone's screen (DefaultResolution's host tier, API 31+): at the host's
+            // size the launcher breaks. Cap it at the 8.x-11 tier size with the firmware's own density
+            // bucket instead; older Samsung tiers are already fixed sizes and stay as picked.
+            if ((skin == "TouchWiz" || skin.startsWith("One UI")) && api >= 31 && !FirefoxOs.isSkin(skin))
+                it.copy(width = minOf(it.width, 1080), height = minOf(it.height, 2160),
+                    density = density.coerceIn(240, 480), hostResolution = false)
+            else it
         }
 
         // kernel version of the firmware: read from the boot.img the importer stored (kernel banner -> /proc/version, uname -r)
@@ -184,11 +198,12 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
             warnings = warnings,
             profileVersion = VERSION,
             buildId = (all["ro.build.id"] ?: "").trim(),
+            apiMinor = apiMinor,
         )
     }
 
     companion object {
-        const val VERSION = 26   // 26: a firmware of Android 18 (release 18, codename Daifuku) is read as API 38 instead of 19 (guessApi, effectiveApi), and the 16/17/18 preview codenames as their release, images imported earlier are re-analysed once; 25: buildWinsOverDefault also reads the partition sdk props (HyperOS image taken for Android 11 from the ramdisk sdk 30), images imported earlier are re-analysed once; 24: on Android 10+ system/build.prop overrides the ramdisk prop.default (an Android 13 system on an older boot ramdisk was taken for Android 12), images imported earlier are re-analysed once; 23: the storage list is read from every res/xml*/storage_list.xml of framework-res.apk (a Rockchip tablet image was stored with sdcardPath /mnt/sdcard and no volumes, MountService then died on the unknown path), images imported earlier are re-analysed once; 22: the property area follows the x86 guest libc's legacy record layout (LibcPropLayout), images imported earlier are re-analysed once; 21: a firmware of release 12+ whose sdk is one level behind (ColorOS 11.3 / Android 12 with sdk 30) is re-analysed as the release says; 20: an x86-64 firmware is recognised (GuestArch.X86_64, translated on the native engine), images imported earlier as "ARM" are re-analysed once; 19: "Desktop" tag from ro.product.system.device=desktop; 18: ICS developer builds (sdk 13, codename IceCreamSandwich) are API 14; 17: guest architecture (GuestArch) detected from the ELF files
+        const val VERSION = 28   // 28: NeoEmu merged upstream 0.0.0.3.22 (their 27: Firefox OS trees are named and sized as such; their 26: ro.secure and ro.adb.secure are 1, as on a retail phone) with NeoEmu's 26 (a firmware of Android 18 is read as API 38 instead of 19, and the 16/17/18 preview codenames as their release), images imported earlier are re-analysed once; 25: buildWinsOverDefault also reads the partition sdk props, images imported earlier are re-analysed once; 24: on Android 10+ system/build.prop overrides the ramdisk prop.default, images imported earlier are re-analysed once; 23: the storage list is read from every res/xml*/storage_list.xml of framework-res.apk, images imported earlier are re-analysed once; 22: the property area follows the x86 guest libc's legacy record layout (LibcPropLayout), images imported earlier are re-analysed once; 21: a firmware of release 12+ whose sdk is one level behind is re-analysed as the release says; 20: an x86-64 firmware is recognised (GuestArch.X86_64), images imported earlier as "ARM" are re-analysed once; 19: "Desktop" tag from ro.product.system.device=desktop; 18: ICS developer builds (sdk 13) are API 14; 17: guest architecture (GuestArch) detected from the ELF files
 
         /**
          * Form-factor tag from ro.build.characteristics: if the line contains "tv" it is Google TV below API 18 and
@@ -452,8 +467,8 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
         val base = LinkedHashMap<String, String>()
         fun add(k: String, v: String) { if (!(k.startsWith("ro.") && base.containsKey(k))) base[k] = v }
         // то, что обычно выставляет init из командной строки ядра
-        add("ro.secure", "0")
-        add("ro.adb.secure", "0")
+        add("ro.secure", "1")
+        add("ro.adb.secure", "1")
         add("ro.debuggable", "0")
         add("ro.serialno", "0123456789abcdef")
         add("ro.bootmode", "unknown")
@@ -482,6 +497,7 @@ class Analyzer(private val ctx: Context, private val paths: VmPaths, private val
         if (api >= 31) for (k in listOf("ro.build.version.sdk", "ro.system.build.version.sdk"))
             base[k]?.toIntOrNull()?.takeIf { it < api }?.let { base[k] = api.toString() }
         base.remove("ro.sf.lcd_density")
+        base.remove("qemu.sf.lcd_density")   // emulator-only prop: never carried over from the firmware's build.prop / init.rc
         base.remove("ro.kernel.qemu")
         base.remove("ro.kernel.qemu.gles")
         base["persist.sys.usb.config"] = "none"

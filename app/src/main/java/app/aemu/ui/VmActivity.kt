@@ -1,4 +1,7 @@
-/* Modified for AEmulator Plus, 2026-12-05: Bluetooth manager menu entry (emulated Bluetooth).
+/* Modified for AEmulator Plus, 2026-12-16: editable on-screen gamepad controls (PadControls) replace the fixed floating pad.
+ * Modified for AEmulator Plus, 2026-12-16: Firefox OS radio menu (SIM status, signal, network type); incoming calls and messages reach Gecko.
+ * Modified for AEmulator Plus, 2026-12-05: Bluetooth manager menu entry (emulated Bluetooth).
+ * Modified for AEmulator Plus, 2026-12-09: generic gamepad button, on-screen controller and host controller input.
  * Modified for AEmulator Plus, 2026-11-25: Xperia Play slider button and gamepad window.
  * Modified for AEmulator Plus, 2026-11-09: two machines on one tab (split screen).
  * Modified for AEmulator Plus, 2026-11-09: several machines at once (one process slot each), one window with a tab bar.
@@ -50,7 +53,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.BatteryStd
+import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Dock
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.ui.layout.boundsInRoot
@@ -96,6 +102,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalContext
 import kotlin.math.roundToInt
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -199,11 +206,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.aemu.core.BluetoothPermissions
 import app.aemu.core.Engine
+import androidx.compose.material.icons.rounded.SignalCellularAlt
+import androidx.compose.material.icons.rounded.BugReport
 import app.aemu.core.GuestLog
 import app.aemu.core.GuestVm
 import app.aemu.core.NetworkType
+import app.aemu.core.GeckoModem
+import androidx.compose.material3.RadioButton
 import app.aemu.core.ImageStore
+import app.aemu.core.GamepadProtocol
+import app.aemu.core.HostGamepad
 import app.aemu.core.InputService
+import app.aemu.core.RecoveryFailStaging
 import app.aemu.core.SplitLayout
 import app.aemu.core.TabRegistry
 import app.aemu.core.VmSlots
@@ -259,6 +273,9 @@ open class VmActivity : ComponentActivity() {
     /** the skin picture as the frame view shows it: the round screen draws its bezel from it */
     private var skinBitmap: android.graphics.Bitmap? = null
     private lateinit var guest: GuestScreen
+    /** the splash picture over the guest screen, null when the machine has none or it has ended */
+    private var splashView: android.widget.ImageView? = null
+    @Volatile private var splashWatching = false
     /** NeoEmu broken-screen mode: display-only overlay over the guest picture, never takes touches. */
     private var brokenOverlay: BrokenScreenOverlayView? = null
     // VNC server of the running guest (menu: Start/Stop VNC server)
@@ -312,6 +329,7 @@ open class VmActivity : ComponentActivity() {
     private var frameCallback: (() -> Unit)? = null
     private var screenTimingCallback: (() -> String)? = null
     private var ledListener: ((app.aemu.core.Lights.Led?) -> Unit)? = null
+    private var displayListener: ((app.aemu.core.ActiveDisplayState) -> Unit)? = null
     private var cutoutInsets = androidx.core.graphics.Insets.NONE
     private var orientationListener: android.view.OrientationEventListener? = null
     /** size of the decoded skin picture while the selected theme is a device skin */
@@ -348,6 +366,9 @@ open class VmActivity : ComponentActivity() {
             bootIfStopped()
         }
     }
+
+    private var modemCrashed by mutableStateOf(false)
+    private var modemListener: ((Boolean) -> Unit)? = null
 
     private fun bootIfStopped() {
         if (vm.state == GuestVm.State.STOPPED || vm.state == GuestVm.State.FAILED) {
@@ -422,6 +443,7 @@ open class VmActivity : ComponentActivity() {
         } }
         // this window is a tab; the slot file says which machine this process runs
         VmSlots.adopt(applicationContext, vm.img.id)
+        if (cur == null) VmSlots.publishStatus(applicationContext, vm.img.id, VmSlots.Status.BOOTING, vm.slot)
         TabRegistry.open(applicationContext, vm.img.id)
         TabRegistry.entryOf(applicationContext, vm.img.id)?.let { tab ->
             if (tab.isOverlay(vm.img.id) != overlayVariant) { TabNav.openTab(this, tab); finish(); return }
@@ -436,6 +458,11 @@ open class VmActivity : ComponentActivity() {
         if (s.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val (gw, gh) = if (vm.engine == Engine.GB) 480 to 800 else s.width to s.height
+        // read from the store: a splash picked while the machine is off counts for this start
+        val splashFile = if (vm.splashDone && vm.state != GuestVm.State.STOPPED) null else app.aemu.core.SplashScreens.resolve(this, vm.img.id,
+            ImageStore.get(this, vm.img.id)?.settings ?: s)
+        val splashBitmap = splashFile?.let { android.graphics.BitmapFactory.decodeFile(it.path) }
+        if (splashBitmap != null && vm.state == GuestVm.State.STOPPED) vm.blankFramebuffers()
         val root = FrameLayout(this).apply { setBackgroundColor(0xff000000.toInt()) }
         vmRoot = root
         box = FrameLayout(this)
@@ -471,7 +498,9 @@ open class VmActivity : ComponentActivity() {
                 }
             }
         }
-        guestW = gw; guestH = gh
+        val initialDisplay = vm.currentDisplay
+        guestW = initialDisplay.logicalWidth.coerceAtLeast(1)
+        guestH = initialDisplay.logicalHeight.coerceAtLeast(1)
         guest = GuestScreen(this, gw, gh).apply {
             input = vm.input
             hostRefreshRate = { hostDisplay.mode.refreshRate }
@@ -482,13 +511,18 @@ open class VmActivity : ComponentActivity() {
             if (!vm.recoveryMode && !vm.nativeUi && vm.engine == app.aemu.core.Engine.KK && vm.img.arch == app.aemu.core.GuestArch.ARM && vm.img.api in 1..2) pages = 2
             // Broadcom V3D firmware: SurfaceFlinger draws into whichever page of fb0 it panned to, not always the first
             if (!vm.recoveryMode && !vm.nativeUi && vm.img.arch == app.aemu.core.GuestArch.ARM && app.aemu.core.BroadcomGpu.v3dFirmware(vm.paths.root)) autoPages = true
+            updateDisplay(initialDisplay)
         }
         // 5.0+ renders through the standalone glserverd into fb0 (see GuestVm.glUp), shown like the software path
         val useBridge = vm.engine == Engine.KK && s.gpu && !vm.recoveryMode && !vm.nativeUi && vm.img.api < 21
         // the arm64 engine's GLES bridge shows SurfaceFlinger's frames in the same view, straight from the GPU; until
         // the first of them (and with the software renderer) the screen is fb0 as before
         val direct = vm.engine == Engine.N64 && vm.supportsNativeGpuBridge && s.gpu && !vm.recoveryMode
-        if (direct) { surfaceView.holder.setFixedSize(gw, gh); guest.direct = { app.aemu.core.GlHost.presented() } }
+        if (direct) {
+            surfaceView.holder.setFixedSize(guestW, guestH)
+            guest.direct = { app.aemu.core.GlHost.presented() }
+            guest.onGlViewportChange = { vm.notifyGlDisplayViewport() }
+        }
         guestGpuView = useBridge || direct
         surfaceView.visibility = if (guestGpuView) View.VISIBLE else View.GONE
         guest.passthrough = useBridge
@@ -500,7 +534,7 @@ open class VmActivity : ComponentActivity() {
             surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
                 override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
                     // the guest draws at its own size, whatever size the view has (the SurfaceView's fixed size does the same)
-                    st.setDefaultBufferSize(gw, gh)
+                    st.setDefaultBufferSize(guestW, guestH)
                     val surf = android.view.Surface(st)
                     texSurface = surf
                     if (android.os.Build.VERSION.SDK_INT >= 30) runCatching {
@@ -519,6 +553,12 @@ open class VmActivity : ComponentActivity() {
         }
         box.addView(textureView, FrameLayout.LayoutParams(-1, -1))
         box.addView(guest, FrameLayout.LayoutParams(-1, -1))
+        // inside the box: the splash has the guest screen's place and shape, within a skin too; it takes no touches
+        if (splashBitmap != null) splashView = android.widget.ImageView(this).apply {
+            setBackgroundColor(0xff000000.toInt())
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            setImageBitmap(splashBitmap)
+        }.also { box.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         // Broken-screen mode sits inside the guest box, so it follows the guest picture (skin rotation included)
         // and covers exactly the guest screen. It is display-only: touches fall through to [guest] below it.
         brokenOverlay = BrokenScreenOverlayView(this).also { overlay ->
@@ -595,7 +635,7 @@ open class VmActivity : ComponentActivity() {
                 val room = DisplayGeometry.available(aw, ah, controlsHeightPx, controlsTurns, false)
                 val turns = look.skinTurns
                 val l = app.aemu.core.DeviceSkin.layout(room.width, room.height, skinPic.first, skinPic.second,
-                    skin, look.skinKeys, gw, gh, offsetX = room.left, offsetY = room.top,
+                    skin, look.skinKeys, guestW, guestH, offsetX = room.left, offsetY = room.top,
                     led = look.skinLed ?: app.aemu.core.SkinPoint.aboveScreen(skin), guestTurns = turns)
                 fun place(v: View, b: app.aemu.core.DeviceSkin.Box) {
                     val p = v.layoutParams as FrameLayout.LayoutParams
@@ -644,9 +684,9 @@ open class VmActivity : ComponentActivity() {
             val minH = maxOf((96 * resources.displayMetrics.density).toInt(), area.height / 5)
             val frac = userFrac
             val fit = when {
-                scale1x -> DisplayGeometry.fit(rw, rh, gw, gh, controlsHeightPx, controlsTurns, s.hostResolution, scale1x = true)
+                scale1x -> DisplayGeometry.fit(rw, rh, guestW, guestH, controlsHeightPx, controlsTurns, s.hostResolution, scale1x = true)
                 frac != null -> DisplayGeometry.place(area, frac, minW, minH)
-                else -> DisplayGeometry.fit(rw, rh, gw, gh, controlsHeightPx, controlsTurns, s.hostResolution)
+                else -> DisplayGeometry.fit(rw, rh, guestW, guestH, controlsHeightPx, controlsTurns, s.hostResolution)
             }
             val overlayMinW = minOf(minW, fit.width)
             val overlayMinH = minOf(minH, fit.height)
@@ -689,7 +729,29 @@ open class VmActivity : ComponentActivity() {
         vm.lights.onChange(ledListener!!)
         logListener = { line: String -> runOnUiThread { logLines.add(line); if (logLines.size > 400) logLines.removeRange(0, logLines.size - 400) } }
         vm.onLog(logListener!!)
+        modemCrashed = vm.modemCrashed
+        modemListener = { crashed: Boolean -> runOnUiThread { modemCrashed = crashed } }
+        vm.onModemCrash(modemListener!!)
+        displayListener = { disp: app.aemu.core.ActiveDisplayState ->
+            runOnUiThread {
+                val sizeChanged = guestW != disp.logicalWidth || guestH != disp.logicalHeight
+                guestW = disp.logicalWidth.coerceAtLeast(1)
+                guestH = disp.logicalHeight.coerceAtLeast(1)
+                guest.updateDisplay(disp)
+                if (sizeChanged) {
+                    if (direct) {
+                        runCatching { surfaceView.holder.setFixedSize(guestW, guestH) }
+                    }
+                    textureView?.surfaceTexture?.let { st ->
+                        runCatching { st.setDefaultBufferSize(guestW, guestH) }
+                    }
+                    updateGuestLayout?.invoke()
+                }
+            }
+        }
+        vm.onDisplayChange(displayListener!!)
         guest.start()
+        watchSplash()
         resetMenuOffset() // every start of the emulator puts the menu button back in its corner
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -765,6 +827,7 @@ open class VmActivity : ComponentActivity() {
         captureThumbnail()
         orientationListener?.disable()
         heldNavKeys.releaseAll()
+        if (::vm.isInitialized) vm.input.padRelease()   // nothing of a controller may stay held in the guest while this window is away
         // a window of a split stays on screen (paused, not stopped) while the other is in front: its machine keeps its feeds
         if (::vm.isInitialized && panePos == null) hideFeeds()
         super.onPause()
@@ -872,6 +935,51 @@ open class VmActivity : ComponentActivity() {
         else registerReceiver(rx, f, SHELL_SENDER_PERMISSION, null)
     }
 
+    /** Is the generic gamepad input method live: a physical controller connected to this phone drives the guest's pad then. */
+    private fun gamepadLive() = ::vm.isInitialized && vm.gamepadActive && vm.input.gamepadEnabled && !vm.recoveryMode
+
+    /**
+     * A physical controller's buttons and D-pad keys go to the guest's gamepad (input method "Gamepad") instead of the keys of
+     * the guest; they are taken before the view hierarchy so that no focus handling turns a D-pad key into UI navigation.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (gamepadLive() && HostGamepad.isController(event.source) && (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP)) {
+            val down = event.action == KeyEvent.ACTION_DOWN
+            val button = HostGamepad.button(event.keyCode)
+            val dir = HostGamepad.dpad(event.keyCode)
+            if (button != null || dir != null) {
+                if (!(down && event.repeatCount > 0)) {   // the guest sees a held button as held, it needs no repeats
+                    if (button != null) vm.input.gamepadButton(button, down) else if (dir != null) vm.input.padDpad(dir, down)
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** A physical controller's sticks, triggers and hat (joystick motion events) drive the axes of the guest's gamepad. */
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (gamepadLive() && ev.action == MotionEvent.ACTION_MOVE && (ev.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK) {
+            val dev = ev.device
+            fun has(axis: Int) = dev?.getMotionRange(axis, ev.source) != null
+            // the right stick is Z/RZ on most pads (Android's own mapping) and RX/RY on the others
+            val (rx, ry) = if (has(MotionEvent.AXIS_Z) && has(MotionEvent.AXIS_RZ)) MotionEvent.AXIS_Z to MotionEvent.AXIS_RZ else MotionEvent.AXIS_RX to MotionEvent.AXIS_RY
+            fun a(axis: Int) = ev.getAxisValue(axis)
+            vm.input.padAxes(mapOf(
+                GamepadProtocol.ABS_X to GamepadProtocol.stick(a(MotionEvent.AXIS_X)),
+                GamepadProtocol.ABS_Y to GamepadProtocol.stick(a(MotionEvent.AXIS_Y)),
+                GamepadProtocol.ABS_Z to GamepadProtocol.stick(a(rx)),
+                GamepadProtocol.ABS_RZ to GamepadProtocol.stick(a(ry)),
+                GamepadProtocol.ABS_BRAKE to GamepadProtocol.trigger(maxOf(a(MotionEvent.AXIS_LTRIGGER), a(MotionEvent.AXIS_BRAKE))),
+                GamepadProtocol.ABS_GAS to GamepadProtocol.trigger(maxOf(a(MotionEvent.AXIS_RTRIGGER), a(MotionEvent.AXIS_GAS))),
+                GamepadProtocol.ABS_HAT0X to GamepadProtocol.hat(a(MotionEvent.AXIS_HAT_X)),
+                GamepadProtocol.ABS_HAT0Y to GamepadProtocol.hat(a(MotionEvent.AXIS_HAT_Y)),
+            ))
+            return true
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val code = map(keyCode) ?: return super.onKeyDown(keyCode, event)
         if (event.repeatCount == 0) vm.input.key(code, true)
@@ -884,18 +992,16 @@ open class VmActivity : ComponentActivity() {
         return true
     }
 
-    private fun recoveryKeys() = ::vm.isInitialized && vm.recoveryMode
-
     private fun map(k: Int): Int? = if (::vm.isInitialized && LegacyFirmware.isPreRelease(vm.img.release)) LegacyKeys.fromAndroid(k) else when (k) {
         KeyEvent.KEYCODE_VOLUME_UP -> InputService.KEY_VOLUMEUP
         KeyEvent.KEYCODE_VOLUME_DOWN -> InputService.KEY_VOLUMEDOWN
         KeyEvent.KEYCODE_MENU -> InputService.KEY_MENU
         KeyEvent.KEYCODE_SEARCH -> InputService.KEY_SEARCH
         // a keyboard or D-pad on the host drives the recovery's menu (CWM and stock take arrows/Enter as well as volume/power)
-        KeyEvent.KEYCODE_DPAD_UP -> if (recoveryKeys()) InputService.KEY_UP else null
-        KeyEvent.KEYCODE_DPAD_DOWN -> if (recoveryKeys()) InputService.KEY_DOWN else null
+        KeyEvent.KEYCODE_DPAD_UP -> if (::vm.isInitialized && vm.recoveryMode) InputService.KEY_UP else null
+        KeyEvent.KEYCODE_DPAD_DOWN -> if (::vm.isInitialized && vm.recoveryMode) InputService.KEY_DOWN else null
         KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER ->
-            if (recoveryKeys()) InputService.KEY_ENTER else null
+            if (::vm.isInitialized && vm.recoveryMode) InputService.KEY_ENTER else null
         else -> null
     }
 
@@ -909,6 +1015,8 @@ open class VmActivity : ComponentActivity() {
             adbdListener?.let { vm.removeOnAdbd(it) }
             logListener?.let { vm.removeOnLog(it) }
             ledListener?.let { vm.lights.removeOnChange(it) }
+            modemListener?.let { vm.removeOnModemCrash(it) }
+            displayListener?.let { vm.removeOnDisplayChange(it) }
         }
         tabCloseReceiver?.let { runCatching { unregisterReceiver(it) } }
         tabCloseReceiver = null
@@ -918,6 +1026,7 @@ open class VmActivity : ComponentActivity() {
         heldNavKeys.releaseAll()
         vnc?.stop(); vnc = null; vncOn = false
         recorder?.let { r -> recorder = null; recOn = false; thread { r.stop() } }
+        splashWatching = false
         if (::guest.isInitialized) guest.stop()
         shellRx?.let { runCatching { unregisterReceiver(it) } }
         guestShellSession?.close()
@@ -1038,7 +1147,7 @@ open class VmActivity : ComponentActivity() {
         }
     }
 
-    private enum class Dlg { NONE, NFC, GPS, SMS, CALL, WEA, BATTERY, FINGERPRINT, ADB, SHELL, ACTIVITIES, DEVICE, THERMAL, NETDEBUG, INSTALL_APP, BLUETOOTH, CAMERA }
+    private enum class Dlg { NONE, NFC, GPS, SMS, CALL, WEA, BATTERY, FINGERPRINT, ADB, SHELL, ACTIVITIES, DEVICE, THERMAL, NETDEBUG, INSTALL_APP, BLUETOOTH, CAMERA, FAIL_SIM, CAST, RADIO, VR_HEADSET, SAMSUNG_DEX }
 
     // position of the floating menu button; only lasts until the emulator is started again (see resetMenuOffset)
     private var menuOffset by mutableStateOf(Offset.Zero)
@@ -1123,6 +1232,50 @@ open class VmActivity : ComponentActivity() {
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.mic.permissionGranted() }
 
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    // ---- on-screen controls editor (PadControls): profile library, import and export of profile files ----
+    private val padStore by lazy { app.aemu.core.PadLayoutStore(app.aemu.core.PadLayoutStore.fileFor(filesDir)) }
+    private var padImportDone: ((String) -> Unit)? = null
+    private val padImport = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val done = padImportDone
+        padImportDone = null
+        if (uri != null && done != null) {
+            // a profile file is a few KB of text: anything over 1 MiB is not one
+            val text = runCatching {
+                contentResolver.openInputStream(uri)?.use { s ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val n = s.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > 1_048_576) return@runCatching ""
+                        out.write(buf, 0, n)
+                    }
+                    String(out.toByteArray(), Charsets.UTF_8)
+                }
+            }.getOrNull().orEmpty()
+            done(text)
+        }
+    }
+    private var padExportText = ""
+    private val padExport = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val text = padExportText
+        padExportText = ""
+        if (uri != null) {
+            val ok = runCatching { contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null }.getOrDefault(false)
+            toast(getString(if (ok) R.string.pad_exported else R.string.pad_export_failed))
+        }
+    }
+
+    /** Where the guest view is in the window, for placing the points the on-screen controls touch (null before it has a size). */
+    private fun guestBoundsInWindow(): androidx.compose.ui.geometry.Rect? {
+        if (!::guest.isInitialized || guest.width <= 0 || guest.height <= 0) return null
+        val at = IntArray(2)
+        guest.getLocationInWindow(at)
+        return androidx.compose.ui.geometry.Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + guest.width).toFloat(), (at[1] + guest.height).toFloat())
+    }
 
     private fun toast(msg: String) = runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
 
@@ -1263,6 +1416,54 @@ open class VmActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Looks at the frame that would be on the screen under the splash (the GPU surface, or the fb0 picture) until it has
+     * something on it or the guest reports boot completion; then the splash is gone for the rest of the run.
+     */
+    private fun watchSplash() {
+        val view = splashView ?: return
+        splashWatching = true
+        thread(name = "splash-watch", isDaemon = true) {
+            val copier = android.os.HandlerThread("splash-copy").apply { start() }
+            val handler = android.os.Handler(copier.looper)
+            var frame: android.graphics.Bitmap? = null
+            var failed = false
+            try {
+                while (splashWatching && !vm.splashDone) {
+                    val state = vm.state
+                    if ((state == GuestVm.State.FAILED) != failed) {
+                        // nothing more will be drawn by a failed start: do not leave the picture over it
+                        failed = state == GuestVm.State.FAILED
+                        view.post { if (!vm.splashDone) view.visibility = if (failed) View.GONE else View.VISIBLE }
+                    }
+                    if (state == GuestVm.State.BOOTING || state == GuestVm.State.RUNNING) runCatching<Unit> {
+                        if (!guest.passthrough) {
+                            if (guest.frameHasContent()) vm.splashDone = true
+                        } else if (gpuFrameReady()) {
+                            val w = guest.displayW
+                            val h = guest.displayH
+                            // full size: scaling down could lose a few lit pixels
+                            val bmp = frame?.takeIf { it.width == w && it.height == h }
+                                ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { frame = it }
+                            val copied = java.util.concurrent.CountDownLatch(1)
+                            var ok = false
+                            copyGpuFrame(bmp, handler) { ok = it; copied.countDown() }
+                            if (copied.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                                if (ok && app.aemu.core.SplashScreens.hasContent(bmp)) vm.splashDone = true
+                            } else frame = null // a late copy must not land in a bitmap that is being read
+                        }
+                    }
+                    Thread.sleep(100)
+                }
+            } finally { copier.quitSafely() }
+            if (vm.splashDone) runOnUiThread {
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.setImageDrawable(null)
+                if (splashView === view) splashView = null
+            }
+        }
+    }
+
     /** Switches the skin to its other display mode (a key zone "mode" of the skin does this). */
     private fun switchSkinMode() {
         if (vmTheme.skinAlt == null) return
@@ -1337,10 +1538,12 @@ open class VmActivity : ComponentActivity() {
         if (!::vm.isInitialized || vm.recoveryMode || vm.bootDoneAt == 0L) return
         val g = guest
         val dir = app.aemu.core.VmPaths(this, vm.img.id).dir
-        if (g.w <= 0 || g.h <= 0) return
+        val dw = g.displayW
+        val dh = g.displayH
+        if (dw <= 0 || dh <= 0) return
         if (g.passthrough && gpuFrameReady()) {
             // the copy scales into the (small) bitmap it is given
-            val bmp = android.graphics.Bitmap.createBitmap(270, (270L * g.h / g.w).toInt().coerceIn(1, 810), android.graphics.Bitmap.Config.ARGB_8888)
+            val bmp = android.graphics.Bitmap.createBitmap(270, (270L * dh / dw).toInt().coerceIn(1, 810), android.graphics.Bitmap.Config.ARGB_8888)
             runCatching {
                 copyGpuFrame(bmp, android.os.Handler(android.os.Looper.getMainLooper())) { ok ->
                     thread {
@@ -1351,8 +1554,8 @@ open class VmActivity : ComponentActivity() {
             }.onFailure { bmp.recycle() }
             return
         }
-        val fb = g.fb; val fmt = g.format; val pages = g.pages; val page = g.shownPage
-        thread { runCatching { app.aemu.core.Screenshot.thumbnailFromFb(dir, fb, g.w, g.h, fmt, pages, page) } }
+        val fb = g.fb; val fmt = g.format; val pages = g.pages; val page = g.shownPage; val crop = g.cropRectPx
+        thread { runCatching { app.aemu.core.Screenshot.thumbnailFromFb(dir, fb, g.w, g.h, fmt, pages, page, crop) } }
     }
 
     /** raw fb0 → PNG in /sdcard/Pictures/AEmulator (see core/Screenshot.kt) */
@@ -1360,6 +1563,8 @@ open class VmActivity : ComponentActivity() {
         val g = guest
         val vmId = vm.img.id
         val fmt = if (vm.recoveryMode) vm.recoveryFormat else g.format
+        val dw = g.displayW
+        val dh = g.displayH
         // in-app GPU bridge: the guest never writes fb0, the frame only exists on the SurfaceView
         if (g.passthrough && gpuFrameReady()) {
             val bmp = android.graphics.Bitmap.createBitmap(gpuFrameWidth(), gpuFrameHeight(), android.graphics.Bitmap.Config.ARGB_8888)
@@ -1368,7 +1573,7 @@ open class VmActivity : ComponentActivity() {
                 copyGpuFrame(bmp, h) { ok ->
                     thread {
                         val saved = if (ok)
-                            runCatching { app.aemu.core.Screenshot.takeBitmap(this, vmId, bmp, g.w, g.h) }.getOrNull() else null
+                            runCatching { app.aemu.core.Screenshot.takeBitmap(this, vmId, bmp, dw, dh) }.getOrNull() else null
                         bmp.recycle()
                         toast(if (saved != null) getString(R.string.m_screenshot_saved, saved) else getString(R.string.m_failed))
                     }
@@ -1376,8 +1581,9 @@ open class VmActivity : ComponentActivity() {
             }.onFailure { bmp.recycle(); toast(getString(R.string.m_failed)) }
             return
         }
+        val crop = g.cropRectPx
         thread {
-            val saved = runCatching { app.aemu.core.Screenshot.take(this, vmId, g.fb, g.w, g.h, fmt, g.pages, g.shownPage) }.getOrNull()
+            val saved = runCatching { app.aemu.core.Screenshot.take(this, vmId, g.fb, g.w, g.h, fmt, g.pages, g.shownPage, crop, dw, dh) }.getOrNull()
             toast(if (saved != null) getString(R.string.m_screenshot_saved, saved) else getString(R.string.m_failed))
         }
     }
@@ -1388,20 +1594,24 @@ open class VmActivity : ComponentActivity() {
      */
     private fun grabFrame(px: IntArray): Boolean {
         val g = guest
-        if (g.w <= 0 || g.h <= 0) return false
+        val dw = g.displayW
+        val dh = g.displayH
+        if (dw <= 0 || dh <= 0) return false
         // the screen can change size while the guest boots: a recording or VNC session keeps its size, so frames of another size are skipped
-        if (px.size != g.w * g.h) return false
+        if (px.size != dw * dh) return false
         if (!g.passthrough) {
             val fmt = if (vm.recoveryMode) vm.recoveryFormat else g.format
-            return runCatching { app.aemu.core.Screenshot.readFrame(g.fb, g.w, g.h, fmt, g.pages, g.shownPage, px) }.getOrDefault(false)
+            return runCatching {
+                app.aemu.core.Screenshot.readFrame(g.fb, g.w, g.h, fmt, g.pages, g.shownPage, g.cropRectPx, dw, dh, px)
+            }.getOrDefault(false)
         }
         val sw = gpuFrameWidth()
         val sh = gpuFrameHeight()
         if (sw <= 0 || sh <= 0 || !gpuFrameReady()) return false
         val tmp = grabScratch?.takeIf { it.width == sw && it.height == sh }
             ?: android.graphics.Bitmap.createBitmap(sw, sh, android.graphics.Bitmap.Config.ARGB_8888).also { grabScratch = it }
-        val out = grabOut?.takeIf { it.width == g.w && it.height == g.h }
-            ?: android.graphics.Bitmap.createBitmap(g.w, g.h, android.graphics.Bitmap.Config.ARGB_8888).also { grabOut = it }
+        val out = grabOut?.takeIf { it.width == dw && it.height == dh }
+            ?: android.graphics.Bitmap.createBitmap(dw, dh, android.graphics.Bitmap.Config.ARGB_8888).also { grabOut = it }
         val done = java.util.concurrent.CountDownLatch(1)
         var ok = false
         runCatching {
@@ -1409,15 +1619,15 @@ open class VmActivity : ComponentActivity() {
         }.onFailure { return false }
         if (!done.await(500, java.util.concurrent.TimeUnit.MILLISECONDS) || !ok) return false
         android.graphics.Canvas(out).drawBitmap(tmp, null, android.graphics.Rect(0, 0, out.width, out.height), null)
-        out.getPixels(px, 0, g.w, 0, 0, g.w, g.h)
+        out.getPixels(px, 0, dw, 0, 0, dw, dh)
         return true
     }
 
     /** VNC on/off. Each session gets a password of its own, shown here and in the log. */
     private fun toggleVnc() {
         vnc?.let { it.stop(); vnc = null; vncOn = false; return }
-        val w = guest.w
-        val h = guest.h
+        val w = guest.displayW
+        val h = guest.displayH
         if (w <= 0 || h <= 0) { toast(getString(R.string.m_failed)); return }
         val password = (1..8).map { "abcdefghijkmnpqrstuvwxyz23456789".random() }.joinToString("")
         // another machine running at the same time may already hold the default port
@@ -1452,8 +1662,8 @@ open class VmActivity : ComponentActivity() {
             return
         }
         val dir = app.aemu.core.Sdcard.hostDir(vm.paths)?.let { java.io.File(it, "Movies") }
-        val w = guest.w
-        val h = guest.h
+        val w = guest.displayW
+        val h = guest.displayH
         if (dir == null || w <= 0 || h <= 0) { toast(getString(R.string.m_failed)); return }
         val name = "aemu-" + java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date()) + ".mp4"
         val r = app.aemu.core.ScreenRecorder(java.io.File(dir, name), w, h, { px -> grabFrame(px) }, vm::log, vm.audio)
@@ -1503,6 +1713,11 @@ open class VmActivity : ComponentActivity() {
         thread {
             val sender = from.trim()
             val t0 = System.currentTimeMillis()
+            // Added for AEmulator Plus (2026-12-16): Firefox OS has no content provider to insert into; its modem hands the message to Gecko
+            if (vm.firefoxOs) {
+                toast(getString(if (vm.receiveSms(sender, body)) R.string.m_sms_sent else R.string.m_failed))
+                return@thread
+            }
             val cmd = "content insert --uri content://sms/inbox " +
                 "--bind address:s:${smsContentValue(sender)} --bind body:s:${smsContentValue(body)} " +
                 "--bind read:i:0 --bind date:l:$t0"
@@ -1527,10 +1742,77 @@ open class VmActivity : ComponentActivity() {
     private fun smsContentValue(value: String): String =
         q(if (vm.img.api >= 30) value.replace("\\", "\\\\").replace(":", "\\:") else value)
 
+    private fun sendSmsToVm(targetSlot: Int, from: String, body: String) {
+        thread {
+            val sender = from.trim()
+            val ok = vm.interVm.sendSms(targetSlot, sender, body)
+            runOnUiThread {
+                toast(getString(if (ok) R.string.m_sms_sent_to_vm else R.string.m_failed))
+            }
+        }
+    }
+
+    private fun sendCallToVm(targetSlot: Int, from: String) {
+        thread {
+            val sender = from.trim()
+            val ok = vm.interVm.sendCall(targetSlot, sender)
+            runOnUiThread {
+                toast(getString(if (ok) R.string.m_call_sent_to_vm else R.string.m_failed))
+            }
+        }
+    }
+
+    private data class VmTargetOption(val slot: Int, val label: String)
+
+    @Composable
+    private fun VmTargetSelector(
+        selectedSlot: Int,
+        onSelectSlot: (Int) -> Unit,
+        currentSlot: Int,
+    ) {
+        val ctx = LocalContext.current
+        val snap = remember { VmSlots.snapshot(ctx) }
+        val thisVmStr = stringResource(R.string.this_vm_current)
+        val targetFmtStr = stringResource(R.string.vm_slot_target_label)
+        val targetVmTitle = stringResource(R.string.target_vm)
+        val runningSlots = remember(snap, thisVmStr, targetFmtStr) {
+            val list = mutableListOf(VmTargetOption(-1, thisVmStr))
+            for (slot in snap.occupied.sorted()) {
+                if (slot != currentSlot) {
+                    val vmId = snap.owner[slot]
+                    val name = if (vmId != null) app.aemu.core.ImageStore.list(ctx).firstOrNull { it.id == vmId }?.name?.ifBlank { vmId } ?: vmId else "VM ${slot + 1}"
+                    list.add(VmTargetOption(slot, String.format(targetFmtStr, slot + 1, name)))
+                }
+            }
+            list
+        }
+        if (runningSlots.size > 1) {
+            var expanded by remember { mutableStateOf(false) }
+            val currentLabel = runningSlots.firstOrNull { it.slot == selectedSlot }?.label ?: thisVmStr
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("$targetVmTitle: $currentLabel")
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    runningSlots.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.label) },
+                            onClick = {
+                                onSelectSlot(option.slot)
+                                expanded = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     @Composable
     private fun SmsDialog(onDone: () -> Unit) {
         var from by remember { mutableStateOf("+10000000000") }
         var body by remember { mutableStateOf(getString(R.string.sms_default_body)) }
+        var targetSlot by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
         AlertDialog(onDismissRequest = onDone,
             title = {
                 VmDialogWindowConfig()
@@ -1538,6 +1820,7 @@ open class VmActivity : ComponentActivity() {
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VmTargetSelector(targetSlot, { targetSlot = it }, vm.slot)
                     OutlinedTextField(from, { from = it },
                         label = { Text(stringResource(R.string.m_sms_from)) },
                         supportingText = { Text(stringResource(R.string.m_sms_sender_hint)) },
@@ -1545,7 +1828,12 @@ open class VmActivity : ComponentActivity() {
                     OutlinedTextField(body, { body = it }, label = { Text(stringResource(R.string.m_sms_body)) })
                 }
             },
-            confirmButton = { Button(onClick = { sendSms(from, body); onDone() }) { Text(stringResource(R.string.m_send)) } },
+            confirmButton = { Button(onClick = {
+                val peer = if (targetSlot == -1 && vm.img.settings.autoRouteInterVm) vm.interVm.findPeerByNumber(from.trim()) else null
+                val finalSlot = peer?.slot ?: targetSlot
+                if (finalSlot == -1) sendSms(from, body) else sendSmsToVm(finalSlot, from, body)
+                onDone()
+            }) { Text(stringResource(R.string.m_send)) } },
             dismissButton = { OutlinedButton(onClick = onDone) { Text(stringResource(R.string.close)) } })
     }
 
@@ -1759,17 +2047,84 @@ open class VmActivity : ComponentActivity() {
     @Composable
     private fun CallDialog(onDone: () -> Unit) {
         var from by remember { mutableStateOf("+10000000000") }
+        var targetSlot by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
         AlertDialog(onDismissRequest = onDone,
             title = {
                 VmDialogWindowConfig()
                 Text(stringResource(R.string.m_call))
             },
-            text = { OutlinedTextField(from, { from = it }, label = { Text(stringResource(R.string.m_sms_from)) }, singleLine = true) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VmTargetSelector(targetSlot, { targetSlot = it }, vm.slot)
+                    OutlinedTextField(from, { from = it }, label = { Text(stringResource(R.string.m_sms_from)) }, singleLine = true)
+                    // Added for AEmulator Plus (2026-12-16): Firefox OS can have the caller give up (a ringing call becomes a missed call)
+                    if (vm.firefoxOs) OutlinedButton(onClick = {
+                        if (!vm.hangUpCall()) toast(getString(R.string.m_call_no_call))
+                    }) { Text(stringResource(R.string.m_call_hangup)) }
+                }
+            },
             confirmButton = { Button(onClick = {
-                if (!vm.ril.ring(from.trim())) toast(getString(R.string.m_failed))
+                val peer = if (targetSlot == -1 && vm.img.settings.autoRouteInterVm) vm.interVm.findPeerByNumber(from.trim()) else null
+                val finalSlot = peer?.slot ?: targetSlot
+                if (finalSlot == -1) {
+                    if (!vm.ringCall(from.trim())) toast(getString(if (vm.firefoxOs) R.string.m_call_not_ready else R.string.m_failed))
+                } else {
+                    sendCallToVm(finalSlot, from)
+                }
                 onDone()
             }) { Text(stringResource(R.string.m_call_ring)) } },
             dismissButton = { OutlinedButton(onClick = onDone) { Text(stringResource(R.string.close)) } })
+    }
+
+    /** Added for AEmulator Plus (2026-12-16): what a Firefox OS phone's radio does while the VM runs: the SIM card, the signal, the network */
+    @Composable
+    private fun RadioDialog(onDone: () -> Unit) {
+        val modem = vm.geckoModem
+        AlertDialog(onDismissRequest = onDone,
+            title = {
+                VmDialogWindowConfig()
+                Text(stringResource(R.string.m_radio))
+            },
+            text = {
+                if (modem == null) Text(stringResource(R.string.radio_off))
+                else {
+                    var sim by remember { mutableStateOf(modem.simState) }
+                    var signal by remember { mutableStateOf(modem.signal.toFloat()) }
+                    var net by remember { mutableStateOf(modem.technology) }
+                    var open by remember { mutableStateOf(false) }
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(R.string.radio_sim), style = MaterialTheme.typography.titleSmall)
+                        listOf(
+                            GeckoModem.SimState.READY to R.string.radio_sim_ready,
+                            GeckoModem.SimState.ABSENT to R.string.radio_sim_absent,
+                            GeckoModem.SimState.PIN_REQUIRED to R.string.radio_sim_pin,
+                            GeckoModem.SimState.PUK_REQUIRED to R.string.radio_sim_puk,
+                        ).forEach { (state, label) ->
+                            val pick = { sim = state; thread(name = "vm-sim-state") { modem.setSimState(state) }; Unit }
+                            Row(Modifier.fillMaxWidth().clickable(onClick = pick), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(sim == state, onClick = pick)
+                                Text(stringResource(label))
+                            }
+                        }
+                        Text(stringResource(R.string.radio_signal, signal.toInt()), style = MaterialTheme.typography.titleSmall)
+                        Slider(signal, { signal = it }, valueRange = 0f..31f,
+                            onValueChangeFinished = { thread(name = "vm-signal") { modem.setSignal(signal.toInt()) } })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.m_network), Modifier.weight(1f))
+                            Box {
+                                TextButton(onClick = { open = true }) { Text(NetworkType.label(net)) }
+                                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                                    listOf(GeckoModem.TECH_GPRS, GeckoModem.TECH_EDGE, GeckoModem.TECH_UMTS, GeckoModem.TECH_HSDPA, GeckoModem.TECH_HSPA).forEach { t ->
+                                        DropdownMenuItem(text = { Text(NetworkType.label(t)) },
+                                            onClick = { open = false; net = t; thread(name = "vm-network") { modem.setTechnology(t) } })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { Button(onClick = onDone) { Text(stringResource(R.string.close)) } })
     }
 
     @Composable
@@ -2034,8 +2389,6 @@ open class VmActivity : ComponentActivity() {
         // so they work through the boot animation and in recovery too
         val canCapture = state == GuestVm.State.BOOTING || state == GuestVm.State.RUNNING
         var seconds by remember { mutableStateOf(0L) }
-        var romNote by remember { mutableStateOf(vm.pendingNote) }
-        LaunchedEffect(vm) { while (true) { romNote = vm.pendingNote; delay(500) } }
         // Samsung 2.x boot animation: playlogos1 writes straight into fb0, which the GL-surface mode never shows
         LaunchedEffect(vm) {
             var onFb = false
@@ -2082,12 +2435,14 @@ open class VmActivity : ComponentActivity() {
         // Recovery is driven by hardware keys too (and the strip must exist even when the user hid the navbar)
         val navSetting = when {
             vm.recoveryMode && vm.settings.navButtons == NavControls.DEFAULT_BUTTONS -> NavControls.RECOVERY_BUTTONS
+            vm.firefoxOs && vm.settings.navButtons == NavControls.DEFAULT_BUTTONS -> NavControls.FIREFOX_BUTTONS
             vm.nativeBoot && vm.settings.navButtons == NavControls.DEFAULT_BUTTONS -> NavControls.MMI_BUTTONS
             else -> vm.settings.navButtons
         }
-        val buttons = NavControls.parse(navSetting).filter {
-            it != NavButton.RECENTS || vm.img.api >= 11
-        }
+        val buttons = NavControls.withLockKey(
+            NavControls.parse(navSetting).filter { it != NavButton.RECENTS || vm.img.api >= 11 },
+            // recovery and framework-less boots have no lock screen
+            vm.lockKey && !vm.recoveryMode && !vm.nativeUi)
         val skinKeys = skinLayout?.keys.orEmpty()
         // what the skin draws on its picture, in either display mode, while it is shown: those keys replace the bar and the floating windows
         val skinShown = skinLayout != null
@@ -2100,8 +2455,12 @@ open class VmActivity : ComponentActivity() {
         val skinGamepad = themeKeys.any { it is SkinAction.Pad && it.group == PadGroup.GAMEPAD }
         val skinSpen = themeKeys.any { it is SkinAction.SPen || it is SkinAction.SPenButton }
         val showButtons = (vm.settings.showNavBar || vm.recoveryMode || softButtons) && buttons.isNotEmpty() && (!skinNav || vm.recoveryMode)
-        // "Go to recovery" (leave the stock recovery's "No command" screen): only in a stock recovery, whatever the settings
-        val stockRecovery = remember(vm.recoveryMode) { vm.recoveryMode && app.aemu.core.RecoveryImage.kind(vm.paths) == app.aemu.core.RecoveryImage.Kind.STOCK }
+        // "Go to recovery" (leave the stock recovery's "No command" screen with the key combination): only in a stock recovery that
+        // was not started with --show_text, i.e. one that does not know the option (Android before 2.2), whatever the settings
+        val stockRecovery = remember(vm.recoveryMode) {
+            vm.recoveryMode && app.aemu.core.RecoveryImage.kind(vm.paths) == app.aemu.core.RecoveryImage.Kind.STOCK &&
+                !app.aemu.core.RecoveryImage.supportsShowText(vm.paths)
+        }
         // Extra input methods (VM settings): the keypad is always available; mouse and keyboard needs the shim engine
         val preOne = LegacyFirmware.isPreRelease(vm.img.release)
         // a pre-1.0 build has no touch screen here: its keyboard is the ordinary key device (event0), not the mouse-and-keyboard nodes
@@ -2111,16 +2470,21 @@ open class VmActivity : ComponentActivity() {
         // (the button needs the digitizer registered at this boot: switching the setting on in a running VM waits for the next boot)
         val extraSpen = vm.spenActive && vm.input.spenEnabled && !vm.recoveryMode
         val extraPlay = vm.xperiaPlayActive && vm.input.xperiaPlayEnabled && !vm.recoveryMode
+        // Gamepad (VM settings > Controls): a button that opens the floating on-screen controller; the guest's pad device is there from boot
+        val extraGamepad = vm.gamepadActive && vm.input.gamepadEnabled && !vm.recoveryMode
         // the buttons of the floating windows and of S-Pen: not offered when the skin draws those keys itself
         val showKeyboardBtn = extraKeyboard && !skinKbd
         val showKeypadBtn = extraKeypad && !skinKeypad
         val showSpenBtn = extraSpen && !skinSpen
         val showPlayBtn = extraPlay && !skinGamepad
-        val showStrip = showButtons || stockRecovery || showKeyboardBtn || showKeypadBtn || showSpenBtn || showPlayBtn
+        val showGamepadBtn = extraGamepad
+        val showStrip = showButtons || stockRecovery || showKeyboardBtn || showKeypadBtn || showSpenBtn || showPlayBtn || showGamepadBtn
         var keyboardOpen by remember { mutableStateOf(false) }
         var keypadOpen by remember { mutableStateOf(false) }
         LaunchedEffect(showKeyboardBtn) { if (!showKeyboardBtn) keyboardOpen = false }
         LaunchedEffect(showKeypadBtn) { if (!showKeypadBtn) keypadOpen = false }
+        var gamepadOpen by remember { mutableStateOf(false) }
+        LaunchedEffect(showGamepadBtn) { if (!showGamepadBtn) gamepadOpen = false }
         var spenOn by remember { mutableStateOf(vm.input.spenMode) }
         LaunchedEffect(extraSpen) { if (!extraSpen) spenOn = false }
         LaunchedEffect(spenOn, extraSpen) { vm.input.setSpenMode(spenOn && extraSpen) }
@@ -2155,17 +2519,6 @@ open class VmActivity : ComponentActivity() {
                         SkinAction.Mode -> if (vmTheme.skinAlt != null) SkinTouchZone(action.id, area, onDown = { switchSkinMode() })
                     }
                     Unit
-                }
-            }
-            if (romNote.isNotBlank() && !vm.recoveryMode && !vm.lowPowerBoot && !showLog && !menu) {
-                Surface(shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
-                    modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp, start = 16.dp, end = 16.dp)
-                        .widthIn(max = 360.dp).heightIn(max = 200.dp)) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                        Text(stringResource(R.string.vm_rom_note), style = MaterialTheme.typography.titleSmall)
-                        Text(romNote, style = MaterialTheme.typography.bodyMedium)
-                    }
                 }
             }
             if (!booting) AnimatedVisibility(
@@ -2289,12 +2642,40 @@ open class VmActivity : ComponentActivity() {
                         enabled = running, onClick = { menu = false; pasteToGuest() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.m_sms)) }, leadingIcon = { Icon(Icons.Rounded.Sms, null) },
                         enabled = running, onClick = { menu = false; dialog = Dlg.SMS })
+                    if (vm.castOs) DropdownMenuItem(text = { Text(stringResource(R.string.m_cast)) }, leadingIcon = { Icon(Icons.Rounded.Cast, null) },
+                        enabled = running, onClick = { menu = false; dialog = Dlg.CAST })
                     if (vm.nfcActive) DropdownMenuItem(text = { Text(stringResource(R.string.m_nfc)) }, leadingIcon = { Icon(Icons.Rounded.Nfc, null) },
                         enabled = running, onClick = { menu = false; dialog = Dlg.NFC })
                     if (vm.gpsActive) DropdownMenuItem(text = { Text(stringResource(R.string.m_gps)) }, leadingIcon = { Icon(Icons.Rounded.LocationOn, null) },
                         enabled = running, onClick = { menu = false; dialog = Dlg.GPS })
+                    if (vm.settings.vrHeadset) DropdownMenuItem(text = { Text(stringResource(R.string.m_vr_headset)) }, leadingIcon = { Icon(Icons.Rounded.ViewInAr, null) },
+                        enabled = running, onClick = { menu = false; dialog = Dlg.VR_HEADSET })
+                    if (vm.dexMenuAvailable) DropdownMenuItem(text = { Text(stringResource(R.string.m_samsung_dex)) }, leadingIcon = { Icon(Icons.Rounded.Dock, null) },
+                        enabled = running, onClick = { menu = false; dialog = Dlg.SAMSUNG_DEX })
+                    if (vm.desktopModeMenuAvailable) {
+                        var desktopModeOn by remember(vm.img.id, menu) { mutableStateOf(vm.desktopModeEnabled) }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (desktopModeOn) R.string.m_desktop_mode_off else R.string.m_desktop_mode_on)) },
+                            leadingIcon = { Icon(Icons.Rounded.DesktopWindows, null) },
+                            enabled = running,
+                            onClick = {
+                                val next = !desktopModeOn
+                                desktopModeOn = next
+                                menu = false
+                                vm.setDesktopModeEnabled(next)
+                                runCatching {
+                                    ImageStore.update(this@VmActivity, vm.img.id) {
+                                        it.copy(settings = it.settings.copy(desktopModeEnabled = next))
+                                    }
+                                }
+                                toast(getString(if (next) R.string.m_desktop_mode_enabled_toast else R.string.m_desktop_mode_disabled_toast))
+                            },
+                        )
+                    }
                     DropdownMenuItem(text = { Text(stringResource(R.string.m_call)) }, leadingIcon = { Icon(Icons.Rounded.Call, null) },
                         enabled = running, onClick = { menu = false; dialog = Dlg.CALL })
+                    if (vm.firefoxOs) DropdownMenuItem(text = { Text(stringResource(R.string.m_radio)) }, leadingIcon = { Icon(Icons.Rounded.SignalCellularAlt, null) },
+                        enabled = running, onClick = { menu = false; dialog = Dlg.RADIO })
                     DropdownMenuItem(text = { Text(stringResource(R.string.m_wea)) }, leadingIcon = { Icon(Icons.Rounded.Warning, null) },
                         enabled = running && vm.img.api >= 17, onClick = { menu = false; dialog = Dlg.WEA })   // CMAS exists since 4.2
                     DropdownMenuItem(text = { Text(stringResource(R.string.m_battery)) }, leadingIcon = { Icon(Icons.Rounded.BatteryStd, null) },
@@ -2313,6 +2694,16 @@ open class VmActivity : ComponentActivity() {
                         enabled = running && vm.img.api >= 17, onClick = { menu = false; dialog = Dlg.DEVICE })
                     DropdownMenuItem(text = { Text(stringResource(R.string.thermal_menu)) }, leadingIcon = { Icon(Icons.Rounded.Thermostat, null) },
                         onClick = { menu = false; dialog = Dlg.THERMAL })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.m_fail_sim)) }, leadingIcon = { Icon(Icons.Rounded.BugReport, null) },
+                        onClick = { menu = false; dialog = Dlg.FAIL_SIM })
+                    if (modemCrashed) DropdownMenuItem(text = { Text(stringResource(R.string.m_modem_recover)) }, leadingIcon = { Icon(Icons.Rounded.SignalCellularAlt, null) },
+                        onClick = {
+                            menu = false
+                            thread(name = "vm-modem-recover") {
+                                vm.recoverModem()
+                                toast(getString(R.string.fail_modem_recovered_toast))
+                            }
+                        })
                     DropdownMenuItem(text = { Text(stringResource(R.string.m_netdebug)) }, leadingIcon = { Icon(Icons.Rounded.Lan, null) },
                         enabled = vm.settings.netDebug, onClick = { menu = false; dialog = Dlg.NETDEBUG })
                     DropdownMenuItem(text = { Text(stringResource(R.string.m_adb)) }, leadingIcon = { Icon(Icons.Rounded.Lan, null) },
@@ -2362,9 +2753,13 @@ open class VmActivity : ComponentActivity() {
 
             when (dialog) {
                 Dlg.NFC -> NfcManagerDialog(vm) { dialog = Dlg.NONE }
+                Dlg.CAST -> CastManagerDialog(vm) { dialog = Dlg.NONE }
                 Dlg.GPS -> GpsManagerDialog(vm) { dialog = Dlg.NONE }
+                Dlg.VR_HEADSET -> VrHeadsetManagerDialog(vm) { dialog = Dlg.NONE }
+                Dlg.SAMSUNG_DEX -> SamsungDexDialog(vm) { dialog = Dlg.NONE }
                 Dlg.SMS -> SmsDialog { dialog = Dlg.NONE }
                 Dlg.CALL -> CallDialog { dialog = Dlg.NONE }
+                Dlg.RADIO -> RadioDialog { dialog = Dlg.NONE }
                 Dlg.WEA -> WeaDialog { dialog = Dlg.NONE }
                 Dlg.BATTERY -> BatteryDialog { dialog = Dlg.NONE }
                 Dlg.FINGERPRINT -> FingerprintDialog { dialog = Dlg.NONE }
@@ -2381,6 +2776,56 @@ open class VmActivity : ComponentActivity() {
                 Dlg.INSTALL_APP -> InstalledAppsDialog({ dialog = Dlg.NONE }) { hostApp ->
                     dialog = Dlg.NONE
                     installHostApp(hostApp)
+                }
+                Dlg.FAIL_SIM -> {
+                    val support = remember(vm.img.id, vm.recoveryMode, vm.settings.radio) { vm.failSupport() }
+                    FailScenarioDialog(
+                        support = support,
+                        modemCrashed = modemCrashed,
+                        onTriggerModemCrash = { mode ->
+                            dialog = Dlg.NONE
+                            thread(name = "vm-modem-crash") {
+                                vm.simulateModemCrash(mode)
+                                toast(getString(R.string.fail_modem_crashed_toast))
+                            }
+                        },
+                        onRecoverModem = {
+                            dialog = Dlg.NONE
+                            thread(name = "vm-modem-recover") {
+                                vm.recoverModem()
+                                toast(getString(R.string.fail_modem_recovered_toast))
+                            }
+                        },
+                        onTriggerCantLoadRecovery = { reason ->
+                            dialog = Dlg.NONE
+                            thread(name = "vm-stage-corrupt") {
+                                runCatching {
+                                    RecoveryFailStaging.stageCantLoadRecovery(
+                                        rootDir = vm.paths.root,
+                                        binDir = vm.paths.bin,
+                                        reason = reason,
+                                        caps = support.recovery,
+                                    )
+                                }
+                                runOnUiThread { rebootVm(recovery = true) }
+                            }
+                        },
+                        onTriggerFailedUpdate = { kind ->
+                            dialog = Dlg.NONE
+                            thread(name = "vm-stage-fail-update") {
+                                runCatching {
+                                    RecoveryFailStaging.stageFailedUpdate(
+                                        rootDir = vm.paths.root,
+                                        binDir = vm.paths.bin,
+                                        kind = kind,
+                                        caps = support.recovery,
+                                    )
+                                }
+                                runOnUiThread { rebootVm(recovery = true) }
+                            }
+                        },
+                        onDismiss = { dialog = Dlg.NONE },
+                    )
                 }
                 Dlg.NONE -> {}
             }
@@ -2407,6 +2852,7 @@ open class VmActivity : ComponentActivity() {
                     if (showKeyboardBtn) ExtraNavButton(KeyboardIcon, stringResource(R.string.vi_open_keyboard), keyboardOpen, vmTheme, keyRotation, compact) { keyboardOpen = !keyboardOpen }
                     if (showKeypadBtn) ExtraNavButton(KeypadIcon, stringResource(R.string.vi_open_keypad), keypadOpen, vmTheme, keyRotation, compact) { keypadOpen = !keypadOpen }
                     if (showSpenBtn) ExtraNavButton(SPenIcon, stringResource(R.string.vi_spen_toggle), spenOn, vmTheme, keyRotation, compact) { spenOn = !spenOn }
+                    if (showGamepadBtn) ExtraNavButton(GamepadIcon, stringResource(R.string.vi_gamepad_toggle), gamepadOpen, vmTheme, keyRotation, compact) { gamepadOpen = !gamepadOpen }
                     if (showPlayBtn) ExtraNavButton(XperiaPlayIcon, stringResource(R.string.vi_xperia_play_toggle), sliderOut, vmTheme, keyRotation, compact) { sliderOut = !sliderOut }
                     if (showSpenBtn) ExtraNavButton(SPenButtonIcon, stringResource(R.string.vi_spen_button), false, vmTheme, keyRotation, compact) { vm.input.penButtonClick() }
                 }
@@ -2421,7 +2867,8 @@ open class VmActivity : ComponentActivity() {
                     key(button, code) {
                         HoloNavButton(button, stringResource(button.labelRes()),
                             onClick = { vm.input.press(code) },
-                            onDown = { heldNavKeys.down(code) }, onUp = { heldNavKeys.up(code) },
+                            onDown = { heldNavKeys.down(code) },
+                            onUp = { heldNavKeys.up(code) },
                             iconRotation = keyRotation, theme = vmTheme, compact = compact)
                     }
                 }
@@ -2532,6 +2979,14 @@ open class VmActivity : ComponentActivity() {
                 if (keyboardOpen && extraKeyboard) VirtualKeyboardWindow({ code, down -> vm.input.typeKey(code, down) }, if (preOne) LegacyKeys.rows else VirtualKeyboardLayout.rows) { keyboardOpen = false }
                 if (keypadOpen && extraKeypad) KeypadWindow({ code, down -> vm.input.key(code, down) }, vm.input.homeCode) { keypadOpen = false }
                 if (sliderOut && extraPlay && !skinGamepad) XperiaPlayWindow({ code, down -> vm.input.key(code, down) }) { sliderOut = false }
+                if (gamepadOpen && extraGamepad) PadControls(
+                    input = vm.input, vmId = vm.img.id, store = padStore,
+                    guestPoint = { fx, fy -> if (::guest.isInitialized) guest.guestPoint(fx, fy) else null },
+                    guestBoundsInWindow = { guestBoundsInWindow() },
+                    importProfile = { done -> padImportDone = done; padImport.launch(arrayOf("*/*")) },
+                    exportProfile = { name, text -> padExportText = text; padExport.launch(name) },
+                    onClose = { gamepadOpen = false },
+                )
             }
 
             if (navCollapsed && (showStrip || vm.settings.trackball) && !showLog) Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(8.dp)
@@ -2610,13 +3065,13 @@ open class VmActivity : ComponentActivity() {
             })
     }
 
-    /** Stock recovery "No command" screen: hold Power, tap Volume Up, release Power. */
+    /** Stock recovery "No command" screen: the keys the binary asks for, usually Power + Volume Up. */
     @Composable
     private fun GoToRecoveryButton(sideways: Boolean, compact: Float = 1f) {
         val label = stringResource(R.string.nav_go_to_recovery)
-        if (sideways) IconButton(onClick = { vm.input.enterStockRecoveryMenu() }, modifier = Modifier.size(48.dp * compact)) {
+        if (sideways) IconButton(onClick = { vm.input.enterStockRecoveryMenu(java.io.File(app.aemu.core.RecoveryImage.dir(vm.paths), "sbin/recovery")) }, modifier = Modifier.size(48.dp * compact)) {
             Icon(Icons.Rounded.RestartAlt, label, tint = Color.White)
-        } else TextButton(onClick = { vm.input.enterStockRecoveryMenu() },
+        } else TextButton(onClick = { vm.input.enterStockRecoveryMenu(java.io.File(app.aemu.core.RecoveryImage.dir(vm.paths), "sbin/recovery")) },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
             Text(label, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelLarge)
         }

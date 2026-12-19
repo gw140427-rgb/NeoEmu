@@ -1,15 +1,20 @@
+/* Modified for AEmulator Plus, 2026-12-16: the generic gamepad's fixed floating window is replaced by the editable PadControls (ui/PadControls.kt). GPL-3.0; see LICENSE and NOTICE.md. */
 package app.aemu.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.RadioButtonChecked
@@ -40,9 +45,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aemu.R
+import app.aemu.core.GamepadProtocol
+import app.aemu.core.InputService
 import app.aemu.core.KeyboardLatch
 import app.aemu.core.Keypad
 import app.aemu.core.PadKey
@@ -50,6 +58,8 @@ import app.aemu.core.VKey
 import app.aemu.core.VirtualKeyboardLayout
 import app.aemu.core.XperiaPlayPad
 import app.aemu.core.VmTheme
+import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** A key of the navigation bar that opens one of the floating input windows; lit while its window is open. */
@@ -74,6 +84,8 @@ internal val KeypadIcon: ImageVector get() = Icons.Rounded.Dialpad
 internal val SPenIcon: ImageVector get() = Icons.Rounded.Edit
 /** the Xperia Play slider: slides the gamepad out (and back in) */
 internal val XperiaPlayIcon: ImageVector get() = Icons.Rounded.SportsEsports
+/** the generic gamepad: opens and closes the floating on-screen controller */
+internal val GamepadIcon: ImageVector get() = Icons.Rounded.Gamepad
 /** the S-Pen's side (action) button: a tap presses and releases it while the pen hovers, which opens Air Command */
 internal val SPenButtonIcon: ImageVector get() = Icons.Rounded.RadioButtonChecked
 

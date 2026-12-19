@@ -210,6 +210,7 @@ class RilStub(
     @Volatile private var onConfirmed = false
 
     private fun radioOnRejected(c: LocalSocket, o: OutputStream) {
+        if (modemCrashed) return
         val sent = onSentAt
         onSentAt = 0L
         if (sent == 0L || out !== o && out != null) return
@@ -228,12 +229,84 @@ class RilStub(
     }
 
     @Volatile private var out: OutputStream? = null
+    @Volatile private var activeClient: LocalSocket? = null
+    /** True while a simulated CP/modem crash is active (radio reports RADIO_STATE_UNAVAILABLE / E_RADIO_NOT_AVAILABLE). */
+    @Volatile var modemCrashed: Boolean = false
+        private set
     /** fake call: number and CallState (4 incoming, 0 active); null when idle */
     @Volatile private var call: Pair<String, Int>? = null
     /** the fake call was placed by the guest (mobile originated); the call list reports it so the dialer shows "calling" */
     @Volatile private var callOutgoing = false
     /** bumped by every dial and hang-up so a pending dialing -> alerting -> active timeline of an ended call stops */
     private val callGen = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile var onOutgoingCall: ((String) -> Unit)? = null
+    @Volatile var onOutgoingSms: ((String, String) -> Unit)? = null
+
+    /** MediaTek 4.x telephony, see [MtkCalls] */
+    private val mtkCalls: Boolean by lazy {
+        api in 16..19 && !cdma && MtkCalls.speaks(File(paths.root, "system/framework"))
+    }
+    /** the guest's call tracker has been told about a call that has not ended yet */
+    @Volatile private var mtkTracked = false
+    private val mtkSeq = java.util.concurrent.atomic.AtomicInteger()
+
+    private fun mtkProgress(o: OutputStream, type: Int) {
+        if (type == MtkCalls.DISCONNECTED) {
+            if (!mtkTracked) return
+            mtkTracked = false
+        } else mtkTracked = true
+        unsol(o, MtkCalls.UNSOL_CALL_PROGRESS_INFO, strs(*MtkCalls.progress(type, call?.first.orEmpty(), callOutgoing)))
+    }
+
+    /** what a MediaTek modem reports after answering [request] */
+    private fun mtkAfter(o: OutputStream, request: Int) {
+        when {
+            request == MtkCalls.REQUEST_SET_CALL_INDICATION -> if (call?.second == CALL_INCOMING) {
+                mtkProgress(o, MtkCalls.SETUP)
+                unsol(o, UNSOL_CALL_RING, ByteArray(0))
+            }
+            request == RIL_REQUEST_ANSWER -> if (call != null) mtkProgress(o, MtkCalls.CONNECTED)
+            request == RIL_REQUEST_DIAL -> if (call != null) mtkProgress(o, MtkCalls.DIALING)
+            request in HANGUPS || request in MtkCalls.HANGUPS -> mtkProgress(o, MtkCalls.DISCONNECTED)
+        }
+    }
+
+    /**
+     * Simulates a cellular processor (CP) / modem crash on the RIL channel: drops any active call,
+     * sends RIL_UNSOL_MODEM_RESTART (API 23+) and RADIO_STATE_UNAVAILABLE, closes the live RIL socket
+     * so guest `RILReceiver` hits real EOS/reset, and fails subsequent requests with E_RADIO_NOT_AVAILABLE
+     * until [recoverModem] is called.
+     */
+    fun simulateModemCrash(reason: String = "CP_CRASH") {
+        modemCrashed = true
+        val hadCall = call != null
+        callGen.incrementAndGet()
+        call = null
+        callOutgoing = false
+        log("radio: simulated CP/modem crash ($reason)" + if (slot == 0) "" else " (SIM slot ${slot + 1})")
+        val legacy = out
+        if (legacy != null) {
+            if (hadCall && mtkCalls) mtkProgress(legacy, MtkCalls.DISCONNECTED)
+            else if (hadCall) unsol(legacy, UNSOL_RESPONSE_CALL_STATE_CHANGED, ByteArray(0))
+            if (api >= 23) unsol(legacy, UNSOL_MODEM_RESTART, str(reason))
+            unsol(legacy, UNSOL_RADIO_STATE_CHANGED, le(RADIO_STATE_UNAVAILABLE))
+            unsol(legacy, UNSOL_RESPONSE_VOICE_NETWORK_STATE_CHANGED, ByteArray(0))
+        }
+        // Close the live client socket so com.android.phone's RILReceiver experiences a genuine rild disconnect.
+        activeClient?.let { client -> runCatching { client.close() } }
+    }
+
+    /** Recovers the fake modem after [simulateModemCrash], notifying telephony that radio & SIM are back online. */
+    fun recoverModem(): Boolean {
+        if (!modemCrashed) return false
+        modemCrashed = false
+        log("radio: modem recovered after simulated CP crash" + if (slot == 0) "" else " (SIM slot ${slot + 1})")
+        val legacy = out ?: return true
+        unsol(legacy, UNSOL_RADIO_STATE_CHANGED, le(radioOnState))
+        if (api > 4) unsol(legacy, UNSOL_RESPONSE_SIM_STATUS_CHANGED, ByteArray(0))
+        unsol(legacy, UNSOL_RESPONSE_VOICE_NETWORK_STATE_CHANGED, ByteArray(0))
+        return true
+    }
 
     /** Incoming call from [number], like "gsm call" in the SDK emulator console. False when telephony is not up. */
     fun ring(number: String): Boolean {
@@ -244,8 +317,15 @@ class RilStub(
         if (halSend("ring $dial")) return true
         if (legacy == null) return false
         callGen.incrementAndGet()
+        // a second indication while the first call still rings would be rejected as call waiting
+        if (mtkCalls) mtkProgress(legacy, MtkCalls.DISCONNECTED)
         callOutgoing = false
         call = dial to CALL_INCOMING
+        if (mtkCalls) {
+            log("radio: incoming call from $dial (MediaTek indication)")
+            unsol(legacy, MtkCalls.UNSOL_INCOMING_CALL_INDICATION, strs(*MtkCalls.indication(dial, mtkSeq.incrementAndGet())))
+            return true
+        }
         unsol(legacy, UNSOL_RESPONSE_CALL_STATE_CHANGED, ByteArray(0))
         unsol(legacy, UNSOL_CALL_RING, ByteArray(0))
         return true
@@ -366,18 +446,21 @@ class RilStub(
     private fun serveOne(c: LocalSocket) {
         val o = c.outputStream
         val now = System.currentTimeMillis()
-        synchronized(connects) {
-            connects.addLast(now)
-            while (connects.isNotEmpty() && now - connects.first() > 60_000) connects.removeFirst()
-            if (!safeMode && connects.size > onStates.size + 4) {
-                safeMode = true
-                log("radio: telephony keeps restarting, modem switched to \"radio unavailable\"")
+        if (!modemCrashed) {
+            synchronized(connects) {
+                connects.addLast(now)
+                while (connects.isNotEmpty() && now - connects.first() > 60_000) connects.removeFirst()
+                if (!safeMode && connects.size > onStates.size + 4) {
+                    safeMode = true
+                    log("radio: telephony keeps restarting, modem switched to \"radio unavailable\"")
+                }
             }
         }
         if (safeMode) { serveUnavailable(c); return }
+        activeClient = c
         out = o
         if (api >= 14) unsol(o, UNSOL_RIL_CONNECTED, ints(RIL_VERSION))
-        unsol(o, UNSOL_RADIO_STATE_CHANGED, le(0))
+        unsol(o, UNSOL_RADIO_STATE_CHANGED, le(if (modemCrashed) RADIO_STATE_UNAVAILABLE else 0))
         if (cdma) log("radio: CDMA modem (${if (lteOnCdma) "LTE on CDMA" else "CDMA only"}), ${NetworkType.label(networkType)}, MEID $meid")
         log(if (sim.present) "radio: telephony connected, SIM \"${card.operator}\" ${card.mcc}-${card.mnc}" +
             (if (card.number.isNotEmpty()) ", number ${card.number}" else "") else "radio: telephony connected, no SIM card")
@@ -403,10 +486,12 @@ class RilStub(
             answered++
             radioOnAccepted()
             if (request == RIL_REQUEST_RADIO_POWER) afterPower(o, b)
-            if (request == RIL_REQUEST_ANSWER || request == RIL_REQUEST_DIAL || request in HANGUPS) unsol(o, UNSOL_RESPONSE_CALL_STATE_CHANGED, ByteArray(0))
+            if (mtkCalls) mtkAfter(o, request)
+            else if (request == RIL_REQUEST_ANSWER || request == RIL_REQUEST_DIAL || request in HANGUPS) unsol(o, UNSOL_RESPONSE_CALL_STATE_CHANGED, ByteArray(0))
         }
         radioOnRejected(c, o)
-        if (out === o) { out = null; call = null; callOutgoing = false; callGen.incrementAndGet() }
+        if (activeClient === c) activeClient = null
+        if (out === o) { out = null; call = null; callOutgoing = false; mtkTracked = false; callGen.incrementAndGet() }
     }
 
     /** the old stub: radio off, identifiers only — keeps a firmware alive that cannot use the modem */
@@ -441,10 +526,12 @@ class RilStub(
     }
 
     private fun handle(req: Int, args: ByteBuffer): Pair<Int, ByteArray> {
+        if (modemCrashed) return handleCrashed(req)
         val (mcc, mnc) = operator
         val present = sim.present
         val up = registered
         if (cdma) handleCdma(req, args)?.let { return it }
+        if (mtkCalls) handleMtk(req, args)?.let { return it }
         return when (req) {
             RIL_REQUEST_GET_SIM_STATUS -> 0 to simStatus()
             RIL_REQUEST_GET_CURRENT_CALLS -> 0 to callList()
@@ -476,7 +563,7 @@ class RilStub(
             RIL_REQUEST_SMS_ACKNOWLEDGE -> 0 to ByteArray(0)
             RIL_REQUEST_GET_SMSC_ADDRESS -> 0 to str("+10000000000")
             RIL_REQUEST_QUERY_FACILITY_LOCK -> 0 to ints(0)
-            RIL_REQUEST_SEND_SMS, RIL_REQUEST_SEND_SMS_EXPECT_MORE -> 0 to (le(1) + str(null) + le(-1))
+            RIL_REQUEST_SEND_SMS, RIL_REQUEST_SEND_SMS_EXPECT_MORE -> handleSendSms(args)
             RIL_REQUEST_DIAL -> dial(args)
             // 5.0+ SIM logical channels (carrier privilege rules): a "success" with channel 0 crashes com.android.phone
             in 114..117 -> E_GENERIC_FAILURE to ByteArray(0)
@@ -484,6 +571,28 @@ class RilStub(
             // shorter payloads crash com.android.phone (Samsung reads [0], Qualcomm IMS state reads [1])
             else -> { log("radio: unhandled request $req"); 0 to (le(4) + ByteArray(32)) }
         }
+    }
+
+    private fun handleMtk(req: Int, args: ByteBuffer): Pair<Int, ByteArray>? = when (req) {
+        // count, mode (0 = take the call, else refuse it), call id, sequence number
+        MtkCalls.REQUEST_SET_CALL_INDICATION -> {
+            args.getInt()
+            if (args.getInt() != 0) call = null
+            0 to ByteArray(0)
+        }
+        in MtkCalls.HANGUPS -> { callGen.incrementAndGet(); call = null; 0 to ByteArray(0) }
+        else -> null
+    }
+
+    /** Responses while a simulated CP/modem crash is active: no calls, no service, no signal, radio unavailable. */
+    private fun handleCrashed(req: Int): Pair<Int, ByteArray> = when (req) {
+        RIL_REQUEST_GET_CURRENT_CALLS -> 0 to le(0)
+        RIL_REQUEST_VOICE_REGISTRATION_STATE -> 0 to (if (cdma) cdmaVoiceRegistration(false) else strs("0", "0000", "00000000", "0"))
+        RIL_REQUEST_DATA_REGISTRATION_STATE -> 0 to strs("0", "0000", "00000000", "0", "0", "0")
+        RIL_REQUEST_OPERATOR -> 0 to nullStrs(3)
+        RIL_REQUEST_SIGNAL_STRENGTH -> 0 to ints(99, 99, -1, -1, -1, -1, -1, 99, -1, -1, -1, -1, -1)
+        RIL_REQUEST_DATA_CALL_LIST -> 0 to noDataCalls()
+        else -> E_RADIO_NOT_AVAILABLE to ByteArray(0)
     }
 
     /** IMEI, IMEISV, ESN, MEID: a CDMA modem knows its ESN and MEID (GsmCdmaPhone.getDeviceId() shows the MEID) */
@@ -499,7 +608,7 @@ class RilStub(
         RIL_REQUEST_CDMA_SET_PREFERRED_VOICE_PRIVACY_MODE -> 0 to ByteArray(0)
         RIL_REQUEST_CDMA_QUERY_PREFERRED_VOICE_PRIVACY_MODE -> 0 to ints(0)
         RIL_REQUEST_CDMA_FLASH, RIL_REQUEST_CDMA_BURST_DTMF, RIL_REQUEST_EXIT_EMERGENCY_CALLBACK_MODE -> 0 to ByteArray(0)
-        RIL_REQUEST_CDMA_SEND_SMS -> 0 to (le(1) + str(null) + le(-1))
+        RIL_REQUEST_CDMA_SEND_SMS -> handleSendSms(args)
         RIL_REQUEST_CDMA_SMS_ACKNOWLEDGE -> 0 to ByteArray(0)
         RIL_REQUEST_SET_PREFERRED_NETWORK_TYPE -> {
             runCatching { args.position(12); preferredNetwork = args.getInt() }
@@ -532,6 +641,10 @@ class RilStub(
     }
 
     private fun afterPower(o: OutputStream, args: ByteBuffer) {
+        if (modemCrashed) {
+            unsol(o, UNSOL_RADIO_STATE_CHANGED, le(RADIO_STATE_UNAVAILABLE))
+            return
+        }
         val on = runCatching { args.position(12); args.getInt() != 0 }.getOrDefault(true)
         // 4.0+ knows only OFF/UNAVAILABLE/ON(10); 2.3 has "SIM ready" (4) instead of ON
         if (on && !onConfirmed) onSentAt = System.currentTimeMillis()
@@ -555,6 +668,7 @@ class RilStub(
             if (n <= 0 || n > 128) "" else CharArray(n) { args.getChar() }.concatToString()
         }.getOrDefault("")
         val number = raw.filter { it.isDigit() || it in "+*#" }.ifEmpty { "0" }
+        onOutgoingCall?.invoke(number)
         val gen = callGen.incrementAndGet()
         callOutgoing = true
         call = number to CALL_DIALING
@@ -564,10 +678,69 @@ class RilStub(
                 try { Thread.sleep(delay) } catch (e: InterruptedException) { return@Thread }
                 if (callGen.get() != gen || out !== o) return@Thread
                 call = number to state
-                unsol(o, UNSOL_RESPONSE_CALL_STATE_CHANGED, ByteArray(0))
+                if (mtkCalls) mtkProgress(o, if (state == CALL_ACTIVE) MtkCalls.CONNECTED else MtkCalls.ALERTING)
+                else unsol(o, UNSOL_RESPONSE_CALL_STATE_CHANGED, ByteArray(0))
             }
         }.apply { isDaemon = true; name = "aemu-fake-call" }.start()
         return 0 to ByteArray(0)
+    }
+
+    private fun handleSendSms(args: ByteBuffer): Pair<Int, ByteArray> {
+        runCatching {
+            val smsc = readParcelString(args)
+            val pduHex = readParcelString(args)
+            val (dest, body) = parsePduDestAndBody(pduHex)
+            if (dest.isNotEmpty()) onOutgoingSms?.invoke(dest, body)
+        }
+        return 0 to (le(1) + str(null) + le(-1))
+    }
+
+    private fun readParcelString(buf: ByteBuffer): String {
+        val len = runCatching { buf.getInt() }.getOrDefault(0)
+        if (len <= 0 || len > 1024 || buf.remaining() < len * 2) return ""
+        val chars = CharArray(len) { buf.getChar() }
+        val rem = (4 - ((len * 2) and 3)) and 3
+        if (buf.remaining() >= rem) buf.position(buf.position() + rem)
+        return String(chars).trimEnd('\u0000')
+    }
+
+    private fun parsePduDestAndBody(hexStr: String): Pair<String, String> {
+        val clean = hexStr.filter { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+        if (clean.length < 10) return "" to ""
+        return try {
+            val bytes = clean.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            var pos = 0
+            val smscLen = bytes[pos++].toInt() and 0xff
+            pos += smscLen
+            if (pos >= bytes.size) return "" to ""
+            pos++ // first octet
+            pos++ // MR
+            val addrLen = bytes[pos++].toInt() and 0xff
+            val addrType = bytes[pos++].toInt() and 0xff
+            val numBytes = (addrLen + 1) / 2
+            if (pos + numBytes > bytes.size) return "" to ""
+            val sb = StringBuilder(if (addrType == 0x91) "+" else "")
+            for (i in 0 until numBytes) {
+                val b = bytes[pos + i].toInt() and 0xff
+                val low = b and 0x0f
+                val high = (b ushr 4) and 0x0f
+                if (low in 0..9) sb.append(low)
+                if (high in 0..9 && sb.length < addrLen + (if (addrType == 0x91) 1 else 0)) sb.append(high)
+            }
+            val dest = sb.toString()
+            pos += numBytes
+            pos++ // PID
+            val dcs = bytes[pos++].toInt() and 0xff
+            pos++ // UDL
+            val body = if (pos < bytes.size) {
+                val remaining = bytes.copyOfRange(pos, bytes.size)
+                if (dcs == 0x08) String(remaining, Charsets.UTF_16BE)
+                else String(remaining, Charsets.UTF_8).filter { !it.isISOControl() }
+            } else ""
+            dest to body
+        } catch (_: Exception) {
+            "" to ""
+        }
     }
 
     private fun callList(): ByteArray {
@@ -709,8 +882,10 @@ class RilStub(
         private const val CDMA_SID = "1"
         private const val CDMA_NID = "65535"
         private const val UNSOL_RIL_CONNECTED = 1034
+        private const val UNSOL_MODEM_RESTART = 1042
         private const val E_GENERIC_FAILURE = 2
         private const val E_RADIO_NOT_AVAILABLE = 1
+        private const val RADIO_STATE_UNAVAILABLE = 1
         private const val RIL_REQUEST_GET_SIM_STATUS = 1
         private const val RIL_REQUEST_GET_CURRENT_CALLS = 9
         private const val RIL_REQUEST_DIAL = 10
@@ -1039,12 +1214,59 @@ class EventsSink(paths: VmPaths, private val log: (String) -> Unit) {
  * dev/log/<buffer> in the same "[prio][tag]\0[msg]\0" form older guests write, so GuestLog reads both alike.
  * Datagram: log_id:u8, tid:u16, realtime:8 bytes, then the payload (prio, tag\0, msg\0); events are dropped.
  */
-class LogdSink(paths: VmPaths, private val log: (String) -> Unit) {
+class LogdSink(private val paths: VmPaths, private val log: (String) -> Unit) {
     private val sock = File(paths.root, "dev/socket/logdw")
+    // Added for AEmulator Plus (2026-12-09): logd's reader socket. The guest's liblog (logcat, android.util.Log readers, every app that
+    // runs `logcat`) connects a SOCK_SEQPACKET socket to /dev/socket/logdr; with nothing bound there the connect fails with ENOENT and
+    // logcat says "Logcat read failure: No such file or directory" - an adb shell's, an app's, and a detector's alike.
+    private val rsock = File(paths.root, "dev/socket/logdr")
     private val dir = File(paths.root, "dev/log")
+    private val idsDir = File(paths.root, "dev/.aemu-ids")      // the ids a guest process left (native/guest64 ids_put)
     @Volatile private var s: android.net.LocalSocket? = null
+    @Volatile private var rserver: UnixServer? = null
+    @Volatile private var stopped = false
+    private val clients = java.util.Collections.synchronizedSet(HashSet<LocalSocket>())
+
+    /** One log record as logd keeps it: who wrote it (pid/uid as far as the host can tell) and the "[prio]tag\0msg\0" payload. */
+    private class Rec(val seq: Long, val lid: Int, val pid: Int, val tid: Int, val uid: Int, val sec: Long, val nsec: Long, val payload: ByteArray)
+    private val ring = java.util.ArrayDeque<Rec>()
+    private val lock = java.util.concurrent.locks.ReentrantLock()
+    private val more = lock.newCondition()
+    private var seq = 0L
+    private val owners = HashMap<Int, LongArray>()             // tid -> [pid, uid, valid-until ms]
+
+    private fun u32(b: ByteArray, o: Int): Long =
+        (b[o].toLong() and 0xff) or ((b[o + 1].toLong() and 0xff) shl 8) or ((b[o + 2].toLong() and 0xff) shl 16) or ((b[o + 3].toLong() and 0xff) shl 24)
+
+    /** The guest uid a process left in dev/.aemu-ids; -1 when it has left none (root and the services that never changed their ids). */
+    private fun guestUid(pid: Int): Int =
+        runCatching { File(idsDir, pid.toString()).readText().trim().substringBefore(' ').toInt() }.getOrDefault(-1)
+
+    /** pid and guest uid of the thread that wrote a record. The datagram carries only the (16-bit) tid; the process is the thread group's. */
+    private fun owner(tid: Int): IntArray {
+        val now = System.currentTimeMillis()
+        owners[tid]?.let { if (it[2] > now) return intArrayOf(it[0].toInt(), it[1].toInt()) }
+        val pid = runCatching {
+            File("/proc/$tid/status").useLines { l -> l.firstOrNull { it.startsWith("Tgid:") }?.substringAfter(':')?.trim()?.toInt() }
+        }.getOrNull() ?: -1
+        val uid = if (pid > 0) guestUid(pid) else -1
+        if (owners.size > 4096) owners.clear()
+        owners[tid] = longArrayOf(pid.toLong(), uid.toLong(), now + 500)    // short: a forked app child changes its uid within moments
+        return intArrayOf(pid, uid)
+    }
+
+    private fun keep(id: Int, tid: Int, sec: Long, nsec: Long, payload: ByteArray) {
+        val o = owner(tid)
+        lock.lock()
+        try {
+            ring.addLast(Rec(++seq, id, o[0], tid, o[1], sec, nsec, payload))
+            while (ring.size > RING_MAX) ring.removeFirst()
+            more.signalAll()
+        } finally { lock.unlock() }
+    }
 
     fun start() {
+        stopped = false
         runCatching {
             sock.parentFile?.mkdirs(); sock.delete()
             val ls = android.net.LocalSocket(android.net.LocalSocket.SOCKET_DGRAM)
@@ -1066,11 +1288,105 @@ class LogdSink(paths: VmPaths, private val log: (String) -> Unit) {
                     val name = when (id) { 0 -> "main"; 1 -> "radio"; 2 -> "events"; 3 -> "system"; 4 -> "main"; 5 -> "stats"; 6 -> "security"; 7 -> "kernel"; else -> continue }
                     val o = outs.getOrPut(id) { java.io.FileOutputStream(File(dir, name), true) }
                     runCatching { o.write(buf, 11, n - 11); if (buf[n - 1].toInt() != 0) o.write(0) }
+                    // header: log id u8, tid u16, realtime (sec u32, nsec u32); then the payload
+                    runCatching { keep(id, (buf[1].toInt() and 0xff) or ((buf[2].toInt() and 0xff) shl 8), u32(buf, 3), u32(buf, 7),
+                        buf.copyOfRange(11, minOf(n, 11 + PAYLOAD_MAX))) }
                 }
                 outs.values.forEach { runCatching { it.close() } }
             }, "aemu-logd").apply { isDaemon = true; start() }
         }.onFailure { log("logd: socket failed: ${it.message}") }
+        startReader()
     }
 
-    fun stop() { runCatching { s?.close() }; s = null; sock.delete() }
+    // ---- the reader socket (logdr) ----
+
+    // Modified for AEmulator Plus (2026-12-09): android.system.UnixSocketAddress and Os.getsockoptUcred are hidden APIs and do not
+    // compile against the SDK. The public LocalSocket (SOCK_SEQPACKET) via UnixServer binds/listens/accepts the same socket, and
+    // LocalSocket.getPeerCredentials() is the public SO_PEERCRED.
+    private fun startReader() {
+        runCatching {
+            val srv = UnixServer(rsock, "aemu-logdr", LocalSocket.SOCKET_SEQPACKET) { c ->
+                clients.add(c)
+                try { serve(c) } finally { clients.remove(c) }
+            }
+            if (!srv.start(log)) return@runCatching
+            rserver = srv
+        }.onFailure { log("logd: reader socket failed: ${it.message}") }
+    }
+
+    /**
+     * One reader. Request (one packet): "stream|dumpAndClose lids=0,3,4 tail=N start=SEC.NSEC pid=P ...". Answer: one packet per
+     * record, a logger_entry (len, hdr_size, pid, tid, sec, nsec, lid, uid) and the payload; "dumpAndClose" ends with a close, "stream"
+     * goes on with new records until the reader closes. As on a phone, a reader that is not root/system/shell (an app) is shown the
+     * records of its own uid only (it would need READ_LOGS for more); the others' are what they are for logcat of the shell.
+     */
+    private fun serve(sock: LocalSocket) {
+        val c = sock.fileDescriptor
+        val ruid = guestUid(sock.peerCredentials.pid)
+        val privileged = ruid < 0 || ruid < 10000
+        val cmd = ByteArray(1024)
+        val n = android.system.Os.read(c, cmd, 0, cmd.size)
+        if (n <= 0) return
+        val tok = String(cmd, 0, n, Charsets.ISO_8859_1).trimEnd('\u0000', '\n', ' ').split(' ').filter { it.isNotEmpty() }
+        val mode = tok.firstOrNull() ?: return
+        if (mode != "stream" && mode != "dumpAndClose") return
+        fun arg(k: String) = tok.firstOrNull { it.startsWith("$k=") }?.substringAfter('=')
+        val lids = arg("lids")?.split(',')?.mapNotNull { it.toIntOrNull() }?.toSet() ?: (0..7).toSet()
+        val tail = arg("tail")?.toLongOrNull() ?: 0L
+        val pidF = arg("pid")?.toIntOrNull() ?: 0
+        val start = arg("start")?.let { st ->
+            val sec = st.substringBefore('.').toLongOrNull() ?: 0L
+            val ns = st.substringAfter('.', "0").padEnd(9, '0').take(9).toLongOrNull() ?: 0L
+            sec * 1_000_000_000L + ns
+        } ?: 0L
+        val dump = mode == "dumpAndClose"
+        fun wanted(r: Rec) = r.lid in lids && (privileged || r.uid == ruid) && (pidF == 0 || r.pid == pidF) &&
+            (start == 0L || r.sec * 1_000_000_000L + r.nsec >= start)
+
+        var cursor = 0L
+        var first: List<Rec> = emptyList()
+        lock.lock()
+        try { cursor = seq; first = ring.filter(::wanted) } finally { lock.unlock() }
+        if (tail > 0 && first.size > tail) first = first.subList(first.size - tail.toInt(), first.size)
+        for (r in first) if (!send(c, r)) return
+        if (dump) return
+        while (!stopped) {
+            var batch: List<Rec> = emptyList()
+            lock.lock()
+            try {
+                if (seq == cursor) more.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                if (seq != cursor) { val from = cursor; batch = ring.filter { it.seq > from && wanted(it) }; cursor = seq }
+            } finally { lock.unlock() }
+            for (r in batch) if (!send(c, r)) return
+            // a reader that has gone away: its end of the socket reports it (POLLIN with nothing to read, or POLLHUP)
+            val pfd = android.system.StructPollfd().apply { fd = c; events = android.system.OsConstants.POLLIN.toShort() }
+            if (android.system.Os.poll(arrayOf(pfd), 0) > 0) {
+                val tmp = ByteArray(256)
+                if (android.system.Os.read(c, tmp, 0, tmp.size) <= 0) return
+            }
+        }
+    }
+
+    private fun send(c: java.io.FileDescriptor, r: Rec): Boolean {
+        val b = java.nio.ByteBuffer.allocate(HDR + r.payload.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.putShort(r.payload.size.toShort()).putShort(HDR.toShort())
+        b.putInt(if (r.pid > 0) r.pid else r.tid).putInt(r.tid).putInt(r.sec.toInt()).putInt(r.nsec.toInt())
+        b.putInt(r.lid).putInt(maxOf(r.uid, 0))
+        b.put(r.payload)
+        return try { android.system.Os.write(c, b.array(), 0, b.position()) > 0 } catch (e: Exception) { false }
+    }
+
+    fun stop() {
+        stopped = true
+        runCatching { s?.close() }; s = null; sock.delete()
+        rserver?.stop(); rserver = null; rsock.delete()
+        synchronized(clients) { clients.toList() }.forEach { runCatching { android.system.Os.shutdown(it.fileDescriptor, android.system.OsConstants.SHUT_RDWR) } }
+        lock.lock(); try { more.signalAll(); ring.clear() } finally { lock.unlock() }
+    }
+
+    private companion object {
+        const val HDR = 28              // sizeof(struct logger_entry): len, hdr_size, pid, tid, sec, nsec, lid, uid
+        const val PAYLOAD_MAX = 4068    // LOGGER_ENTRY_MAX_PAYLOAD
+        const val RING_MAX = 6000
+    }
 }
